@@ -723,7 +723,8 @@ impl App {
     /// Tanya versi baru sesaat setelah dibuka, lalu tiap enam jam.
     fn ask_update(&mut self) {
         let due = self.asked.is_none_or(|t| t.elapsed() > Duration::from_secs(6 * 3600));
-        if self.private || !self.set.updates || !due || self.fetching {
+        // Versi Store diperbarui oleh Microsoft Store.
+        if self.private || !self.set.updates || !due || self.fetching || crate::store::package().is_some() {
             return;
         }
         self.asked = Some(Instant::now());

@@ -87,9 +87,23 @@ pub struct Session {
     pub active: usize,
 }
 
+/// Nama keluarga paket bila Madify dipasang dari Microsoft Store (MSIX), selain itu None.
+pub fn package() -> Option<String> {
+    let (mut b, mut n) = ([0u16; 128], 128u32);
+    let r = unsafe {
+        windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFamilyName(&mut n, Some(windows::core::PWSTR(b.as_mut_ptr())))
+    };
+    (r.0 == 0 && n > 1).then(|| String::from_utf16_lossy(&b[..n as usize - 1]))
+}
+
 pub fn data_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("MADIFY_DATA") {
         return d.into();
+    }
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_else(|| ".".into()));
+    // Paket Store: LocalState tidak dialihkan Windows, jadi Madify dan WebView2 melihat berkas yang sama.
+    if let Some(p) = package() {
+        return local.join("Packages").join(p).join("LocalState");
     }
     // Mode portabel: folder "data" di samping madify.exe.
     if let Some(d) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("data"))) {
@@ -97,7 +111,7 @@ pub fn data_dir() -> PathBuf {
             return d;
         }
     }
-    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_else(|| ".".into())).join("Madify")
+    local.join("Madify")
 }
 
 pub fn load<T: DeserializeOwned>(dir: &Path, name: &str) -> Option<T> {

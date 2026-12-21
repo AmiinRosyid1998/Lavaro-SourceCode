@@ -901,8 +901,10 @@ impl App {
                 let e = trf("Aplikasi ditulis dengan Rust  ·  Mesin web: WebView2 {}", &[&engine::version()]);
                 c.text(&e, &rect(x + s(16), y + s(196), w - s(32), s(24)), &self.fonts.ui, k.dim, CENTER);
                 y = card.bottom + gap;
-                self.toggle_row(&c, row(y), "\u{E895}", "Beri tahu versi baru", "Madify menanyakan rilis terbaru ke GitHub", 4);
-                y += rh + gap;
+                if crate::store::package().is_none() {
+                    self.toggle_row(&c, row(y), "\u{E895}", "Beri tahu versi baru", "Madify menanyakan rilis terbaru ke GitHub", 4);
+                    y += rh + gap;
+                }
                 self.button_row(&c, row(y), "\u{E768}", "Putar ulang sambutan", "Animasi pembuka dan pilihan awal", "Putar", 6, false);
                 y += rh + gap;
             }
