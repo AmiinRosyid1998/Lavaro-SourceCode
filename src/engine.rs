@@ -1,0 +1,653 @@
+//! Mesin web: WebView2 bawaan Windows, dikendalikan lewat COM.
+//! Callback di sini tidak pernah menyentuh state aplikasi langsung; semuanya lewat `post`.
+use crate::app::{key_to_cmd, post, Ev};
+use crate::gfx::Image;
+use crate::store::{is_blocked, BLOCKED};
+use std::cell::Cell;
+use std::path::Path;
+use webview2_com::Microsoft::Web::WebView2::Win32::*;
+use webview2_com::*;
+use windows::core::{Interface, BOOL, HSTRING, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, E_POINTER, HWND, RECT};
+use windows::Win32::System::ProcessStatus::*;
+use windows::Win32::System::Threading::*;
+
+thread_local! {
+    pub static ADBLOCK: Cell<bool> = const { Cell::new(true) };
+    /// Tema gelap, dan warna latar sebelum halaman pertama tampil.
+    pub static LOOK: Cell<(bool, u32)> = const { Cell::new((true, 0)) };
+    static DNS_ON: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    pub static BLOCK_COUNT: Cell<u64> = const { Cell::new(0) };
+}
+
+pub type Env = ICoreWebView2Environment;
+type Res<T> = windows::core::Result<T>;
+
+fn read(f: impl FnOnce(*mut PWSTR) -> Res<()>) -> String {
+    let mut p = PWSTR::null();
+    if f(&mut p).is_ok() {
+        take_pwstr(p)
+    } else {
+        String::new()
+    }
+}
+
+fn flag(f: impl FnOnce(*mut BOOL) -> Res<()>) -> bool {
+    let mut b = BOOL(0);
+    f(&mut b).is_ok() && b.as_bool()
+}
+
+/// Pilihan DNS dibaca mesin dari berkas "Local State" saat menyala, jadi ditulis sebelum itu.
+/// Berkas hanya disentuh bila pilihannya memang berubah dan mesin lama sudah benar-benar berhenti.
+fn write_dns(root: &Path, url: &str) -> bool {
+    let file = root.join("Local State");
+    let old: Option<serde_json::Value> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    if old.is_none() && url.is_empty() {
+        return true;
+    }
+    let want = serde_json::json!({ "mode": if url.is_empty() { "automatic" } else { "secure" }, "templates": url });
+    let now = old.as_ref().and_then(|v| v.get("dns_over_https"));
+    if now == Some(&want) || now.is_none() && url.is_empty() {
+        return true;
+    }
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(4);
+    while root.join("lockfile").exists() {
+        if std::time::Instant::now() > end {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    }
+    // Baca ulang: mesin yang baru berhenti bisa saja menulis keadaan terakhirnya.
+    let mut v: serde_json::Value =
+        std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| serde_json::json!({}));
+    let Some(o) = v.as_object_mut() else { return false };
+    o.insert("dns_over_https".into(), want);
+    let tmp = root.join("Local State.madify");
+    std::fs::create_dir_all(root).is_ok() && std::fs::write(&tmp, v.to_string()).is_ok() && std::fs::rename(&tmp, &file).is_ok()
+}
+
+/// Alamat DoH yang dipakai mesin yang sedang menyala.
+pub fn dns_active() -> String {
+    DNS_ON.with(|d| d.borrow().clone())
+}
+
+/// Judul dan keterangan untuk halaman yang gagal dibuka. None bila navigasinya hanya dibatalkan
+/// (misalnya berubah menjadi unduhan) atau situsnya mengirim halaman galatnya sendiri.
+pub fn why_failed(code: i32) -> Option<(&'static str, &'static str)> {
+    match COREWEBVIEW2_WEB_ERROR_STATUS(code) {
+        COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED => Some(("Alamat ini tidak ditemukan", "Periksa ejaannya, koneksi internet, atau pilihan DNS")),
+        COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT => Some(("Situs ini terlalu lama menjawab", "Coba lagi sebentar lagi")),
+        COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID => Some(("Koneksi ke situs ini tidak aman", "Sertifikatnya bermasalah, jadi Madify tidak membukanya")),
+        COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET
+        | COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT
+        | COREWEBVIEW2_WEB_ERROR_STATUS_REDIRECT_FAILED
+        | COREWEBVIEW2_WEB_ERROR_STATUS_UNEXPECTED_ERROR => Some(("Situs ini tidak bisa dihubungi", "Periksa koneksi internet, lalu coba lagi")),
+        _ => None,
+    }
+}
+
+pub fn create_env(dir: &Path, dns: &str) -> Res<()> {
+    if write_dns(&dir.join("mesin").join("EBWebView"), dns) {
+        DNS_ON.with(|d| *d.borrow_mut() = dns.into());
+    }
+    let opts = CoreWebView2EnvironmentOptions::default();
+    unsafe {
+        // Cache disk dibatasi 100 MB; tab dari situs yang sama berbagi satu proses.
+        let mut args = "--disk-cache-size=104857600 --process-per-site \
+                        --disable-features=msWebOOUI,msPdfOOUI".to_string();
+        if let Ok(extra) = std::env::var("MADIFY_ARGS") {
+            args = extra; // untuk membandingkan setelan mesin
+        }
+        opts.set_additional_browser_arguments(args);
+        opts.set_language(crate::lang::code().into());
+        opts.set_scroll_bar_style(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);
+        let opts: ICoreWebView2EnvironmentOptions = opts.into();
+        CreateCoreWebView2EnvironmentWithOptions(
+            PCWSTR::null(),
+            &HSTRING::from(dir.join("mesin").as_path()),
+            &opts,
+            &CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(|hr, env| {
+                post(Ev::EnvReady(hr.and_then(|_| env.ok_or_else(|| E_POINTER.into()))));
+                Ok(())
+            })),
+        )
+    }
+}
+
+pub fn create_view(env: &Env, hwnd: HWND, id: u64, private: bool) -> Res<()> {
+    let done = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |hr, c| {
+        post(Ev::ViewReady(id, hr.and_then(|_| c.ok_or_else(|| E_POINTER.into()))));
+        Ok(())
+    }));
+    unsafe {
+        let env10: ICoreWebView2Environment10 = env.cast()?;
+        let opts = env10.CreateCoreWebView2ControllerOptions()?;
+        opts.SetIsInPrivateModeEnabled(private)?;
+        env10.CreateCoreWebView2ControllerWithOptions(hwnd, &opts, &done)
+    }
+}
+
+pub struct View {
+    ctl: ICoreWebView2Controller,
+    web: ICoreWebView2,
+    pub suspended: bool,
+}
+
+impl Drop for View {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = self.ctl.Close();
+        }
+    }
+}
+
+impl View {
+    pub fn new(ctl: ICoreWebView2Controller, env: &Env, id: u64) -> Res<Self> {
+        let web = unsafe { ctl.CoreWebView2()? };
+        let v = Self { ctl, web, suspended: false };
+        v.hook(env, id)?;
+        let _ = v.identity();
+        v.scheme();
+        v.paper(LOOK.get().1);
+        Ok(v)
+    }
+
+    fn hook(&self, env: &Env, id: u64) -> Res<()> {
+        let (web, ctl) = (&self.web, &self.ctl);
+        let mut t = 0i64;
+        let t = &mut t;
+        unsafe {
+            web.add_DocumentTitleChanged(
+                &DocumentTitleChangedEventHandler::create(Box::new(move |w, _| {
+                    if let Some(w) = w {
+                        post(Ev::Title(id, read(|p| w.DocumentTitle(p))));
+                    }
+                    Ok(())
+                })),
+                t,
+            )?;
+            web.add_SourceChanged(
+                &SourceChangedEventHandler::create(Box::new(move |w, a| {
+                    if let (Some(w), Some(a)) = (w, a) {
+                        post(Ev::Source(id, read(|p| w.Source(p)), flag(|p| a.IsNewDocument(p))));
+                    }
+                    Ok(())
+                })),
+                t,
+            )?;
+            web.add_NavigationStarting(
+                &NavigationStartingEventHandler::create(Box::new(move |_, _| {
+                    post(Ev::Loading(id));
+                    Ok(())
+                })),
+                t,
+            )?;
+            web.add_NavigationCompleted(
+                &NavigationCompletedEventHandler::create(Box::new(move |_, a| {
+                    let mut code = COREWEBVIEW2_WEB_ERROR_STATUS::default();
+                    let ok = a.is_some_and(|a| {
+                        let _ = a.WebErrorStatus(&mut code);
+                        flag(|p| a.IsSuccess(p))
+                    });
+                    post(Ev::Loaded(id, ok, code.0));
+                    Ok(())
+                })),
+                t,
+            )?;
+            web.add_HistoryChanged(
+                &HistoryChangedEventHandler::create(Box::new(move |w, _| {
+                    if let Some(w) = w {
+                        post(Ev::Nav(id, flag(|p| w.CanGoBack(p)), flag(|p| w.CanGoForward(p))));
+                    }
+                    Ok(())
+                })),
+                t,
+            )?;
+            web.add_WindowCloseRequested(
+                &WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+                    post(Ev::CloseTab(id));
+                    Ok(())
+                })),
+                t,
+            )?;
+            web.add_ContainsFullScreenElementChanged(
+                &ContainsFullScreenElementChangedEventHandler::create(Box::new(move |w, _| {
+                    if let Some(w) = w {
+                        post(Ev::PageFullscreen(id, flag(|p| w.ContainsFullScreenElement(p))));
+                    }
+                    Ok(())
+                })),
+                t,
+            )?;
+            web.add_NewWindowRequested(
+                &NewWindowRequestedEventHandler::create(Box::new(move |_, a| {
+                    let Some(a) = a else { return Ok(()) };
+                    if !flag(|p| a.IsUserInitiated(p)) {
+                        return a.SetHandled(true); // pop-up tanpa klik: blokir
+                    }
+                    // Jendela berukuran khusus (mis. login Google) butuh window.opener,
+                    // jadi biarkan WebView2 membukanya sebagai jendela sungguhan.
+                    if a.WindowFeatures().is_ok_and(|f| flag(|p| f.HasSize(p))) {
+                        return Ok(());
+                    }
+                    a.SetHandled(true)?;
+                    post(Ev::OpenTab(id, read(|p| a.Uri(p))));
+                    Ok(())
+                })),
+                t,
+            )?;
+            web.add_ProcessFailed(
+                &ProcessFailedEventHandler::create(Box::new(move |_, a| {
+                    let mut k = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                    if let Some(a) = a {
+                        a.ProcessFailedKind(&mut k)?;
+                        if k == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+                            post(Ev::EngineDied);
+                        }
+                    }
+                    Ok(())
+                })),
+                t,
+            )?;
+            if let Ok(w2) = web.cast::<ICoreWebView2_2>() {
+                let first = Cell::new(true);
+                w2.add_DOMContentLoaded(
+                    &DOMContentLoadedEventHandler::create(Box::new(move |_, _| {
+                        if first.replace(false) {
+                            post(Ev::Dom(id));
+                        }
+                        Ok(())
+                    })),
+                    t,
+                )?;
+            }
+            if let Ok(w4) = web.cast::<ICoreWebView2_4>() {
+                w4.add_DownloadStarting(
+                    &DownloadStartingEventHandler::create(Box::new(move |_, a| {
+                        let Some(a) = a else { return Ok(()) };
+                        let op = a.DownloadOperation()?;
+                        a.SetHandled(true)?; // panel bawaan diganti halaman Unduhan
+                        post(Ev::Download(id, 1));
+                        post(Ev::DlNew(id, op.clone()));
+                        let running = Cell::new(true);
+                        op.add_StateChanged(
+                            &StateChangedEventHandler::create(Box::new(move |op, _| {
+                                let mut s = COREWEBVIEW2_DOWNLOAD_STATE::default();
+                                if let Some(op) = op {
+                                    op.State(&mut s)?;
+                                }
+                                let now = s == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
+                                if running.replace(now) != now {
+                                    post(Ev::Download(id, if now { 1 } else { -1 }));
+                                }
+                                Ok(())
+                            })),
+                            &mut 0,
+                        )
+                    })),
+                    t,
+                )?;
+            }
+            if let Ok(w8) = web.cast::<ICoreWebView2_8>() {
+                w8.add_IsDocumentPlayingAudioChanged(
+                    &IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |w, _| {
+                        if let Some(w) = w.and_then(|w| w.cast::<ICoreWebView2_8>().ok()) {
+                            post(Ev::Audio(id, flag(|p| w.IsDocumentPlayingAudio(p))));
+                        }
+                        Ok(())
+                    })),
+                    t,
+                )?;
+            }
+            if let Ok(w15) = web.cast::<ICoreWebView2_15>() {
+                w15.add_FaviconChanged(
+                    &FaviconChangedEventHandler::create(Box::new(move |w, _| {
+                        let Some(w) = w.and_then(|w| w.cast::<ICoreWebView2_15>().ok()) else { return Ok(()) };
+                        w.GetFavicon(
+                            COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+                            &GetFaviconCompletedHandler::create(Box::new(move |_, s| {
+                                post(Ev::Favicon(id, s.and_then(|s| Image::from_stream(&s))));
+                                Ok(())
+                            })),
+                        )
+                    })),
+                    t,
+                )?;
+            }
+            // Filter per domain dicocokkan di proses mesin, jadi permintaan biasa tidak melambat.
+            for d in BLOCKED {
+                for p in [format!("*://{d}/*"), format!("*://*.{d}/*")] {
+                    web.AddWebResourceRequestedFilter(&HSTRING::from(p), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+                }
+            }
+            let env = env.clone();
+            web.add_WebResourceRequested(
+                &WebResourceRequestedEventHandler::create(Box::new(move |_, a| {
+                    let Some(a) = a else { return Ok(()) };
+                    let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
+                    a.ResourceContext(&mut ctx)?;
+                    let req = a.Request()?;
+                    if ADBLOCK.get()
+                        && ctx != COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
+                        && is_blocked(&read(|p| req.Uri(p)))
+                    {
+                        let r = env.CreateWebResourceResponse(
+                            None,
+                            403,
+                            &HSTRING::from("Blocked"),
+                            &HSTRING::new(),
+                        )?;
+                        a.SetResponse(&r)?;
+                        BLOCK_COUNT.set(BLOCK_COUNT.get() + 1);
+                    }
+                    Ok(())
+                })),
+                t,
+            )?;
+            ctl.add_AcceleratorKeyPressed(
+                &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, a| {
+                    let Some(a) = a else { return Ok(()) };
+                    let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+                    a.KeyEventKind(&mut kind)?;
+                    if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                        && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN
+                    {
+                        return Ok(());
+                    }
+                    let mut vk = 0;
+                    a.VirtualKey(&mut vk)?;
+                    if let Some(cmd) = key_to_cmd(vk as u16) {
+                        a.SetHandled(true)?;
+                        post(Ev::Cmd(cmd));
+                    }
+                    Ok(())
+                })),
+                t,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Madify memperkenalkan diri sebagai Madify, bukan Edge: tanda Edg/ dibuang dari user agent
+    /// dan daftar merek (Sec-CH-UA, navigator.userAgentData) diganti.
+    fn identity(&self) -> Res<()> {
+        unsafe {
+            let set: ICoreWebView2Settings2 = self.web.Settings()?.cast()?;
+            set.SetIsBuiltInErrorPageEnabled(false)?; // diganti halaman galat Madify
+            let ua = read(|p| set.UserAgent(p));
+            let ua: Vec<&str> = ua.split(' ').filter(|w| !w.starts_with("Edg")).collect();
+            let ua = ua.join(" ");
+            set.SetUserAgent(&HSTRING::from(&ua))?;
+            let full = version();
+            let full = full.split(' ').next().unwrap_or("").to_string();
+            let major = full.split('.').next().unwrap_or("");
+            let list = |engine: &str, own: &str, other: &str| {
+                serde_json::json!([
+                    { "brand": "Chromium", "version": engine },
+                    { "brand": "Madify", "version": own },
+                    { "brand": "Not_A Brand", "version": other },
+                ])
+            };
+            let me = env!("CARGO_PKG_VERSION");
+            // Bingkai lintas situs berjalan di proses lain yang tidak terjangkau penggantian di bawah.
+            let fix = BRANDS_JS.replace("$FULL", me).replace("$MAJOR", me.split('.').next().unwrap_or("1"));
+            let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
+            self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(fix), &done)?;
+            let meta = serde_json::json!({
+                "userAgent": ua,
+                "userAgentMetadata": {
+                    "brands": list(major, me.split('.').next().unwrap_or("1"), "99"),
+                    "fullVersionList": list(&full, me, "99.0.0.0"),
+                    "platform": "Windows",
+                    "platformVersion": platform_version(),
+                    "architecture": if cfg!(target_arch = "aarch64") { "arm" } else { "x86" },
+                    "bitness": "64",
+                    "model": "",
+                    "mobile": false,
+                },
+            });
+            self.web.CallDevToolsProtocolMethod(windows::core::w!("Emulation.setUserAgentOverride"), &HSTRING::from(meta.to_string()), None)
+        }
+    }
+    /// Situs yang mendukung mode gelap ikut tema Madify.
+    pub fn scheme(&self) {
+        let v = if LOOK.get().0 { COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK } else { COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT };
+        if let Ok(p) = self.web.cast::<ICoreWebView2_13>().and_then(|w| unsafe { w.Profile() }) {
+            let _ = unsafe { p.SetPreferredColorScheme(v) };
+        }
+    }
+    /// Warna di balik halaman yang belum tergambar.
+    pub fn paper(&self, rgb: u32) {
+        if let Ok(c) = self.ctl.cast::<ICoreWebView2Controller2>() {
+            let v = COREWEBVIEW2_COLOR { A: 255, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 };
+            let _ = unsafe { c.SetDefaultBackgroundColor(v) };
+        }
+    }
+    pub fn source(&self) -> String {
+        read(|p| unsafe { self.web.Source(p) })
+    }
+    pub fn go(&self, url: &str) -> bool {
+        unsafe { self.web.Navigate(&HSTRING::from(url)).is_ok() }
+    }
+    pub fn back(&self) {
+        let _ = unsafe { self.web.GoBack() };
+    }
+    pub fn forward(&self) {
+        let _ = unsafe { self.web.GoForward() };
+    }
+    pub fn reload(&self) {
+        let _ = unsafe { self.web.Reload() };
+    }
+    pub fn stop(&self) {
+        let _ = unsafe { self.web.Stop() };
+    }
+    pub fn bounds(&self, r: RECT) {
+        let _ = unsafe { self.ctl.SetBounds(r) };
+    }
+    pub fn moved(&self) {
+        let _ = unsafe { self.ctl.NotifyParentWindowPositionChanged() };
+    }
+    pub fn focus(&self) {
+        let _ = unsafe { self.ctl.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) };
+    }
+    pub fn show(&mut self, on: bool) {
+        unsafe {
+            if on && self.suspended {
+                if let Ok(w) = self.web.cast::<ICoreWebView2_3>() {
+                    let _ = w.Resume();
+                }
+                self.memory(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
+                self.suspended = false;
+            }
+            let _ = self.ctl.SetIsVisible(on);
+        }
+    }
+    unsafe fn memory(&self, level: COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL) {
+        if let Ok(w) = self.web.cast::<ICoreWebView2_19>() {
+            let _ = w.SetMemoryUsageTargetLevel(level);
+        }
+    }
+    /// Bekukan skrip dan timer halaman, lalu minta mesin melepas memori.
+    pub fn suspend(&mut self) {
+        unsafe {
+            if let Ok(w) = self.web.cast::<ICoreWebView2_3>() {
+                let h = TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())));
+                self.suspended = w.TrySuspend(&h).is_ok();
+            }
+            self.memory(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
+        }
+    }
+    pub fn mute(&self, on: bool) {
+        if let Ok(w) = self.web.cast::<ICoreWebView2_8>() {
+            let _ = unsafe { w.SetIsMuted(on) };
+        }
+    }
+    pub fn downloads(&self) {
+        if let Ok(w) = self.web.cast::<ICoreWebView2_9>() {
+            let _ = unsafe { w.OpenDefaultDownloadDialog() };
+        }
+    }
+    pub fn clear_data(&self) {
+        unsafe {
+            if let Ok(p) = self.web.cast::<ICoreWebView2_13>().and_then(|w| w.Profile()).and_then(|p| p.cast::<ICoreWebView2Profile2>()) {
+                let _ = p.ClearBrowsingDataAll(&ClearBrowsingDataCompletedHandler::create(Box::new(|_| Ok(()))));
+            }
+        }
+    }
+    pub fn print(&self) {
+        if let Ok(w) = self.web.cast::<ICoreWebView2_16>() {
+            let _ = unsafe { w.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER) };
+        }
+    }
+    pub fn zoom_now(&self) -> f64 {
+        let mut z = 1.0;
+        let _ = unsafe { self.ctl.ZoomFactor(&mut z) };
+        z
+    }
+    pub fn zoom(&self, step: f64) {
+        unsafe {
+            let mut z = 1.0;
+            let _ = self.ctl.ZoomFactor(&mut z);
+            let z = if step == 0.0 { 1.0 } else { (z + step).clamp(0.3, 4.0) };
+            let _ = self.ctl.SetZoomFactor(z);
+        }
+    }
+}
+
+const BRANDS_JS: &str = r#"(()=>{const d=navigator.userAgentData,P=self.NavigatorUAData&&NavigatorUAData.prototype;
+if(!d||!P||!d.brands.some(b=>/Edge/.test(b.brand)))return;
+const g=Object.getOwnPropertyDescriptor(P,'brands'),h=P.getHighEntropyValues,j=P.toJSON,
+f=(l,v)=>l.filter(b=>!/Edge/.test(b.brand)).concat({brand:'Madify',version:v}),
+w=o=>{if(o.brands)o.brands=f(o.brands,'$MAJOR');if(o.fullVersionList)o.fullVersionList=f(o.fullVersionList,'$FULL');return o};
+Object.defineProperty(P,'brands',{...g,get(){return f(g.get.call(this),'$MAJOR')}});
+P.getHighEntropyValues=function(x){return h.call(this,x).then(w)};P.toJSON=function(){return w(j.call(this))}})()"#;
+
+/// Nomor versi Windows seperti yang dilaporkan browser Chromium.
+fn platform_version() -> &'static str {
+    let mut v = windows::Win32::System::SystemInformation::OSVERSIONINFOW {
+        dwOSVersionInfoSize: size_of::<windows::Win32::System::SystemInformation::OSVERSIONINFOW>() as u32,
+        ..Default::default()
+    };
+    let _ = unsafe { windows::Wdk::System::SystemServices::RtlGetVersion(&mut v) };
+    match v.dwBuildNumber {
+        26100.. => "19.0.0",
+        22621.. => "15.0.0",
+        22000.. => "14.0.0",
+        _ => "10.0.0",
+    }
+}
+
+pub const DL_HELD: &str = "Ditahan pemeriksaan keamanan";
+
+pub enum DlEnd {
+    Done,
+    Paused,
+    Stopped(&'static str),
+}
+
+pub struct DlRead {
+    pub path: std::path::PathBuf,
+    pub got: i64,
+    pub total: i64,
+    pub end: Option<DlEnd>,
+}
+
+/// Keadaan unduhan saat ini, langsung dari mesin.
+pub fn dl_read(op: &ICoreWebView2DownloadOperation) -> DlRead {
+    let (mut got, mut total) = (0, 0);
+    let (mut st, mut why) = (COREWEBVIEW2_DOWNLOAD_STATE::default(), COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default());
+    unsafe {
+        let _ = op.BytesReceived(&mut got);
+        let _ = op.TotalBytesToReceive(&mut total);
+        let _ = op.State(&mut st);
+        let _ = op.InterruptReason(&mut why);
+    }
+    let end = match st {
+        COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS => None,
+        COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED => Some(DlEnd::Done),
+        _ => Some(match why {
+            COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED => DlEnd::Paused,
+            COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_SHUTDOWN => DlEnd::Stopped("Dibatalkan"),
+            COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_MALICIOUS
+            | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_BLOCKED_BY_POLICY
+            | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_SECURITY_CHECK_FAILED => DlEnd::Stopped(DL_HELD),
+            COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_NO_SPACE => DlEnd::Stopped("Ruang disk tidak cukup"),
+            COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_FAILED
+            | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_TIMEOUT
+            | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_DISCONNECTED
+            | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_SERVER_DOWN
+            | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_CONTENT_LENGTH_MISMATCH => DlEnd::Stopped("Koneksi terputus"),
+            COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_FAILED
+            | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_BAD_CONTENT
+            | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_FORBIDDEN
+            | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_UNAUTHORIZED
+            | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_UNEXPECTED_RESPONSE => DlEnd::Stopped("Server menolak unduhan ini"),
+            _ => DlEnd::Stopped("Berkas gagal ditulis"),
+        }),
+    };
+    DlRead { path: read(|p| unsafe { op.ResultFilePath(p) }).into(), got, total, end }
+}
+
+pub fn dl_url(op: &ICoreWebView2DownloadOperation) -> String {
+    read(|p| unsafe { op.Uri(p) })
+}
+
+pub fn dl_can_resume(op: &ICoreWebView2DownloadOperation) -> bool {
+    flag(|p| unsafe { op.CanResume(p) })
+}
+
+/// Versi WebView2 yang terpasang.
+pub fn version() -> &'static str {
+    static V: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    V.get_or_init(|| read(|p| unsafe { GetAvailableCoreWebView2BrowserVersionString(PCWSTR::null(), p) }))
+}
+
+fn private_bytes(pid: u32) -> Option<u64> {
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut m = PROCESS_MEMORY_COUNTERS_EX2::default();
+        let n = size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32;
+        m.cb = n;
+        let ok = GetProcessMemoryInfo(h, &mut m as *mut _ as *mut _, n);
+        let _ = CloseHandle(h);
+        ok.ok()?;
+        Some(m.PrivateWorkingSetSize as u64)
+    }
+}
+
+/// Nama proses dan memori privatnya (angka yang sama dengan kolom Memory di Task Manager).
+pub fn memory_report(env: Option<&Env>) -> Vec<(String, u64)> {
+    let mut out = vec![("Aplikasi Madify (Rust)".to_string(), private_bytes(std::process::id()).unwrap_or(0))];
+    let Some(list) = env
+        .and_then(|e| e.cast::<ICoreWebView2Environment8>().ok())
+        .and_then(|e| unsafe { e.GetProcessInfos().ok() })
+    else {
+        return out;
+    };
+    let mut n = 0;
+    let _ = unsafe { list.Count(&mut n) };
+    for i in 0..n {
+        let Ok(p) = (unsafe { list.GetValueAtIndex(i) }) else { continue };
+        let (mut pid, mut kind) = (0, COREWEBVIEW2_PROCESS_KIND::default());
+        let _ = unsafe { p.ProcessId(&mut pid) };
+        let _ = unsafe { p.Kind(&mut kind) };
+        let name = match kind {
+            COREWEBVIEW2_PROCESS_KIND_BROWSER => "Mesin web: induk",
+            COREWEBVIEW2_PROCESS_KIND_RENDERER => "Mesin web: halaman",
+            COREWEBVIEW2_PROCESS_KIND_GPU => "Mesin web: grafis (GPU)",
+            COREWEBVIEW2_PROCESS_KIND_UTILITY => "Mesin web: jaringan/audio/penyimpanan",
+            _ => "Mesin web: lainnya",
+        };
+        if let Some(b) = private_bytes(pid as u32) {
+            out.push((name.to_string(), b));
+        }
+    }
+    out[1..].sort_by_key(|x| std::cmp::Reverse(x.1));
+    out
+}
