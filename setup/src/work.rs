@@ -141,6 +141,7 @@ pub fn install(desktop: bool, start: bool, lang: usize, step: impl Fn(f32)) -> R
     set(w!("DisplayIcon"), &q(&exe));
     set(w!("InstallLocation"), &dir.display().to_string());
     set(w!("UninstallString"), &format!("{} --uninstall", q(&un)));
+    set(w!("QuietUninstallString"), &format!("{} --uninstall --silent", q(&un)));
     set_num(w!("NoModify"), 1);
     set_num(w!("NoRepair"), 1);
     set_num(w!("EstimatedSize"), ((APP.len() + std::fs::metadata(&un).map_or(0, |m| m.len() as usize)) / 1024) as u32);
@@ -185,9 +186,17 @@ pub fn uninstall(with_data: bool, step: impl Fn(f32)) -> Result<PathBuf, String>
     };
     gone(&exe)?;
     step(0.3);
-    // Uninstall.exe yang asli baru saja menutup diri; beri waktu sebentar.
-    free(&dir.join("Uninstall.exe"), Duration::from_secs(5));
-    gone(&dir.join("Uninstall.exe"))?;
+    let un = dir.join("Uninstall.exe");
+    if std::env::current_exe().is_ok_and(|me| me == un) {
+        // Mode diam-diam berjalan langsung dari sini. Exe yang berjalan tidak bisa dihapus, tapi bisa dipindah.
+        let aside = dir.with_file_name(format!("madify-uninstall-{}.exe", std::process::id()));
+        std::fs::rename(&un, &aside).map_err(|e| e.to_string())?;
+        delete_later(&aside);
+    } else {
+        // Uninstall.exe yang asli baru saja menutup diri; beri waktu sebentar.
+        free(&un, Duration::from_secs(5));
+        gone(&un)?;
+    }
     let _ = std::fs::remove_dir(&dir);
     step(0.5);
     for l in links() {
@@ -212,12 +221,16 @@ pub fn move_to_temp() -> bool {
     std::fs::copy(&me, &copy).is_ok() && Command::new(&copy).arg("--uninstall").spawn().is_ok()
 }
 
+fn delete_later(exe: &Path) {
+    let _ = Command::new("cmd").raw_arg(format!("/c ping -n 3 127.0.0.1 >nul & del \"{}\"", exe.display())).creation_flags(HIDDEN).spawn();
+}
+
 /// Hapus salinan sementara sesaat setelah jendela ditutup.
 pub fn forget_self() {
     if let Ok(me) = std::env::current_exe() {
         let ours = me.file_name().is_some_and(|n| n.to_string_lossy().starts_with("madify-uninstall-"));
         if ours && me.parent() == Some(std::env::temp_dir().as_path()) {
-            let _ = Command::new("cmd").raw_arg(format!("/c ping -n 3 127.0.0.1 >nul & del \"{}\"", me.display())).creation_flags(HIDDEN).spawn();
+            delete_later(&me);
         }
     }
 }

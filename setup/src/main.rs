@@ -463,10 +463,35 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
     LRESULT(0)
 }
 
+/// Tanpa jendela, untuk WinGet dan skrip. 0 berhasil, 1 gagal, 2 Madify sedang terbuka, 3 yang terpasang lebih baru.
+fn run_silent(mode: Mode, target: Option<PathBuf>) -> i32 {
+    let done = match mode {
+        Mode::Remove => work::uninstall(false, |_| ()),
+        Mode::Update => work::update(&target.unwrap_or_default(), |_| ()),
+        Mode::Install => {
+            let old = work::installed();
+            if old.as_ref().is_some_and(|(_, v)| work::order(v) > work::order(env!("CARGO_PKG_VERSION"))) {
+                return 3;
+            }
+            // Seperti di jendela: pemasangan ulang tidak membuat pintasan yang mungkin sengaja dihapus.
+            work::install(old.is_none(), old.is_none(), 0, |_| ())
+        }
+    };
+    match done {
+        Ok(_) => 0,
+        Err(e) if e == work::BUSY => 2,
+        Err(_) => 1,
+    }
+}
+
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let has = |n: &str| args.iter().position(|a| a == n);
     let mode = if has("--uninstall").is_some() { Mode::Remove } else if has("--update").is_some() { Mode::Update } else { Mode::Install };
+    let silent = args.iter().any(|a| a.eq_ignore_ascii_case("--silent") || a.eq_ignore_ascii_case("/S"));
+    if silent {
+        std::process::exit(run_silent(mode, has("--update").and_then(|i| args.get(i + 1)).map(PathBuf::from)));
+    }
     if mode == Mode::Remove && work::move_to_temp() {
         return;
     }
