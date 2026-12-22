@@ -1,4 +1,5 @@
-# Draws the Madify app icon as vectors and writes icon.png (512) and madify.ico (all Windows sizes).
+# Draws the Madify flame mark (no background tile, fully transparent) and writes icon.png (512)
+# and madify.ico (all Windows sizes).
 Add-Type -AssemblyName System.Drawing
 $dir = $PSScriptRoot
 function C($h, $a = 255) { [Drawing.Color]::FromArgb($a, [Convert]::ToInt32($h.Substring(0,2),16), [Convert]::ToInt32($h.Substring(2,2),16), [Convert]::ToInt32($h.Substring(4,2),16)) }
@@ -18,27 +19,14 @@ function Lin($y0, $y1, $a, $b) { New-Object Drawing.Drawing2D.LinearGradientBrus
 function Icon($size) {
   $n = 1024; $small = $size -le 32
   $b = New-Object Drawing.Bitmap $n, $n; $g = [Drawing.Graphics]::FromImage($b); $g.SmoothingMode = 'AntiAlias'
-  $m = if ($small) { 8 } else { 36 }; $w = $n - 2 * $m
-  $tile = Round $m $m $w ([int]($w * 0.235))
-  $g.FillPath((Lin $m ($m+$w) (C '3a1c4e') (C '120a1c')), $tile)
-  $g.SetClip($tile)
-  # cahaya bara dari bawah
-  $e = New-Object Drawing.Drawing2D.GraphicsPath; $e.AddEllipse(-60, 330, 1144, 1000)
-  $pg = New-Object Drawing.Drawing2D.PathGradientBrush $e
-  $pg.CenterColor = C 'ff5a2c' 210; $pg.SurroundColors = @((C 'ff2f74' 0)); $g.FillPath($pg, $e)
-  if (-not $small) {
-    $t = New-Object Drawing.Drawing2D.GraphicsPath; $t.AddEllipse(60, -560, 904, 900)
-    $g.FillPath((Lin -200 340 (C 'ffffff' 60) (C 'ffffff' 0)), $t)
-  }
-  $k = if ($small) { 8.7 } else { 6.5 }
+  # Latar dibiarkan transparan: hanya api, tanpa kotak.
+  $k = if ($small) { 9.4 } else { 7.6 }
   $x = 512 - 47.6 * $k; $y = 512 - 50.5 * $k
   if (-not $small) {
     foreach ($q in 26, 18, 10) { foreach ($pts in $L, $R) { $pen = New-Object Drawing.Pen (C 'ff7a2f' 26), $q; $pen.LineJoin = 'Round'; $g.DrawPath($pen, (Flame $pts $x $y $k)) } }
   }
   $g.FillPath((Lin ($y+15*$k) ($y+97*$k) (C 'ff8a3a') (C 'd0155f')), (Flame $L $x $y $k))
   $g.FillPath((Lin ($y+2*$k) ($y+97*$k) (C 'ffe27a') (C 'ff4b2b')), (Flame $R $x $y $k))
-  $g.ResetClip()
-  if (-not $small) { $pen = New-Object Drawing.Pen (Lin $m ($m+$w) (C 'ffffff' 90) (C 'ff7a3a' 70)), 7; $g.DrawPath($pen, (Round ($m+3) ($m+3) ($w-6) ([int]($w * 0.232)))) }
   # turunkan setengah demi setengah supaya tepi tetap halus
   $cur = $b
   while ($cur.Width -gt $size) {
