@@ -60,6 +60,7 @@ pub enum Cmd {
     NewTab, CloseTab, Reopen, NextTab, PrevTab, TabN(usize), FocusUrl, Reload, Back, Forward, Home,
     Star, History, Bookmarks, Downloads, Settings, Memory, Private, ToggleBar, Fullscreen, Print,
     ZoomIn, ZoomOut, ZoomReset, Quit, Burn, Unfull,
+    Pip, SideTabs,
 }
 
 pub enum Ev {
@@ -130,6 +131,10 @@ pub enum Ev {
     /// Periksa apakah kursor menyentuh tepi atas saat layar penuh.
     Peek,
     Key(u16),
+    /// Hasil picture-in-picture: menyala, atau dimatikan. Keduanya salah berarti gagal.
+    Pip(u64, bool, bool),
+    /// Impor bookmark dari berkas browser lain.
+    Import(PathBuf),
 }
 
 pub enum Modal {
@@ -137,6 +142,7 @@ pub enum Modal {
     TabMenu(u64, bool),
     MarkMenu(usize),
     WallMenu,
+    ImportMenu,
     Meter,
     PickImage,
     Msg(String),
@@ -204,13 +210,15 @@ struct Tab {
     muted: bool,
     downloads: i32,
     seen: Instant,
+    /// Videonya sedang tampil di jendela kecil, jadi tab ini tidak ditidurkan.
+    pip: bool,
     /// Tab Bara: saat tab ini hangus.
     burn: Option<Instant>,
 }
 
 impl Tab {
     fn can_sleep(&self) -> bool {
-        !self.shown && !self.audio && !self.loading && self.downloads == 0 && self.view.as_ref().is_some_and(|v| !v.suspended)
+        !self.shown && !self.audio && !self.pip && !self.loading && self.downloads == 0 && self.view.as_ref().is_some_and(|v| !v.suspended)
     }
     fn address(&self) -> &str {
         match self.page.info() {
@@ -315,7 +323,12 @@ pub struct App {
     pop_closed: Option<(u8, Instant)>,
     anim: HashMap<Hit, f32>,
     /// Posisi sakelar 0..1: blokir iklan, bar bookmark, pulihkan tab, Kawah Hidup.
-    tog: [f32; 5],
+    tog: [f32; 6],
+    side_scroll: i32,
+    /// Tab yang terakhir dipastikan terlihat di bar samping.
+    side_seen: u64,
+    place: Option<Place>,
+    is_default: bool,
     spin: f32,
     /// Jeda timer animasi yang sedang menyala; 0 = mati.
     anim_ms: u32,
@@ -403,6 +416,7 @@ fn map_key(vk: u16, ctrl: bool, shift: bool, alt: bool) -> Option<Cmd> {
             VK_B => ToggleBar,
             VK_O => Bookmarks,
             VK_E => Burn,
+            VK_OEM_COMMA => SideTabs,
             VK_TAB => PrevTab,
             _ => return None,
         },
@@ -411,6 +425,7 @@ fn map_key(vk: u16, ctrl: bool, shift: bool, alt: bool) -> Option<Cmd> {
             VK_RIGHT => Forward,
             VK_HOME => Home,
             VK_D => FocusUrl,
+            VK_P => Pip,
             _ => return None,
         },
         (false, false, false) => match v {
@@ -435,7 +450,7 @@ impl App {
                 .map(|(t, u)| Bookmark { url: u.into(), title: t.into() })
                 .to_vec()
         });
-        let tog = [set.adblock, set.bookmark_bar, set.restore, set.live_wall, set.updates].map(|b| b as u8 as f32);
+        let tog = [set.adblock, set.bookmark_bar, set.restore, set.live_wall, set.updates, set.side_tabs].map(|b| b as u8 as f32);
         let mut app = Self {
             hwnd, edit, popup, private, set, marks,
             history: if private { vec![] } else { load(&dir, "riwayat.json").unwrap_or_default() },
@@ -479,6 +494,10 @@ impl App {
             pop_closed: None,
             anim: HashMap::new(),
             tog,
+            side_scroll: 0,
+            side_seen: 0,
+            place: None,
+            is_default: false,
             spin: 0.0,
             anim_ms: 0,
             section: 0,
@@ -574,7 +593,7 @@ impl App {
     /// 2 = tombol perbesar, 3 = tombol lain.
     pub fn strip_at(&self, x: i32, y: i32) -> u8 {
         // Di layar penuh jendela tidak digeser atau diubah ukurannya; semua klik milik aplikasi.
-        if self.full() || y >= self.s(40) {
+        if self.full() || y >= self.s(if self.set.side_tabs { 48 } else { 40 }) {
             return 0;
         }
         match self.find(x, y) {
@@ -605,7 +624,42 @@ impl App {
         if self.bar_hidden() {
             0
         } else {
-            self.s(88) + if self.set.bookmark_bar && !self.marks.is_empty() { self.s(32) } else { 0 } + if self.news.is_some() { self.s(NOTICE) } else { 0 }
+            self.s(88) - self.lift() + if self.set.bookmark_bar && !self.marks.is_empty() { self.s(32) } else { 0 } + if self.news.is_some() { self.s(NOTICE) } else { 0 }
+        }
+    }
+
+    /// Dengan tab vertikal, toolbar naik mengisi tempat bar tab.
+    fn lift(&self) -> i32 {
+        if self.set.side_tabs { self.s(40) } else { 0 }
+    }
+    /// Lebar bar tab samping. Di jendela sempit hanya ikonnya.
+    fn side_w(&self, w: i32) -> i32 {
+        match self.set.side_tabs && !self.bar_hidden() {
+            false => 0,
+            true if w < self.s(760) => self.s(60),
+            true => self.s(224),
+        }
+    }
+
+    /// Letak jendela dari pemakaian terakhir.
+    pub fn saved_place(&mut self) -> Option<Place> {
+        self.place = load(&self.dir, "jendela.json");
+        self.place
+    }
+    fn save_place(&mut self) {
+        let mut wp = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        // Selama layar penuh, yang diingat adalah letak sebelumnya.
+        match &self.windowed {
+            Some((_, w)) => wp = *w,
+            None if unsafe { GetWindowPlacement(self.hwnd, &mut wp) }.is_err() => return,
+            None => {}
+        }
+        let show = SHOW_WINDOW_CMD(wp.showCmd as i32);
+        let big = show == SW_SHOWMAXIMIZED || show == SW_SHOWMINIMIZED && wp.flags.contains(WPF_RESTORETOMAXIMIZED);
+        let r = wp.rcNormalPosition;
+        let p = Some(Place(r.left, r.top, r.right, r.bottom, big));
+        if p != self.place && Self::store(&self.dir, &mut self.save_warned, &mut self.modals, "jendela.json", &p) {
+            self.place = p;
         }
     }
 
@@ -622,7 +676,7 @@ impl App {
             title: if internal { String::new() } else if title.is_empty() { host_of(url).into() } else { title.into() },
             icon: self.icons.get(host_of(url)).cloned(),
             view: None, creating: false, shown: false, err: None, loading: false, back: false, fwd: false,
-            audio: false, muted: false, downloads: 0, seen: Instant::now(), burn: None,
+            audio: false, muted: false, downloads: 0, seen: Instant::now(), pip: false, burn: None,
         });
         self.tabs.len() - 1
     }
@@ -900,6 +954,7 @@ impl App {
         if self.private {
             return;
         }
+        self.save_place();
         if self.history_dirty {
             self.history_dirty =
                 !Self::store(&self.dir, &mut self.save_warned, &mut self.modals, "riwayat.json", &self.history);
@@ -1004,6 +1059,7 @@ impl App {
                 if let Some(i) = self.index(id) {
                     self.tabs[i].loading = true;
                     self.tabs[i].err = None;
+                    self.tabs[i].pip = false;
                 }
             }
             Ev::Loaded(id, ok, code) => {
@@ -1139,6 +1195,8 @@ impl App {
                 self.set_edit_font();
             }
             Ev::Focus => {
+                // Pengguna mungkin baru kembali dari pengaturan Windows.
+                self.is_default = crate::shell::is_default();
                 if self.cur().page == Page::Web && !self.minimized {
                     if let Some(v) = &self.cur().view {
                         v.focus();
@@ -1163,6 +1221,16 @@ impl App {
             Ev::MouseUp(x, y) => self.mouse_up(x, y),
             Ev::MouseMove(x, y, left) => paint = self.mouse_move(x, y, left),
             Ev::MouseLeave => paint = self.hover.take().is_some(),
+            Ev::Pip(id, on, off) => {
+                if let Some(i) = self.index(id) {
+                    self.tabs[i].pip = on;
+                }
+                if !on && !off {
+                    self.modals.push(Modal::Msg(tr("Tidak ada video yang bisa dipindah di halaman ini. Putar videonya dulu, lalu coba lagi.").into()));
+                }
+            }
+            Ev::Import(f) => self.import(&f),
+            Ev::Wheel(d) if self.over_side() => self.side_scroll -= d * self.s(74) / 120,
             Ev::Wheel(d) => self.scroll = (self.scroll - d * self.s(90) / 120).clamp(0, self.scroll_max),
             Ev::UrlTyped => {
                 self.typed = true;
@@ -1480,10 +1548,15 @@ impl App {
             Cmd::Settings => self.open_page(Page::Settings),
             Cmd::Memory => self.open_page(Page::Memory),
             Cmd::Downloads => self.open_page(Page::Downloads),
-            Cmd::Print | Cmd::ZoomIn | Cmd::ZoomOut | Cmd::ZoomReset => {
+            Cmd::SideTabs => {
+                self.set.side_tabs = !self.set.side_tabs;
+                self.save_settings();
+            }
+            Cmd::Pip | Cmd::Print | Cmd::ZoomIn | Cmd::ZoomOut | Cmd::ZoomReset => {
                 let t = self.cur();
                 match (t.page, &t.view) {
                     (Page::Web, Some(v)) => match c {
+                        Cmd::Pip => v.pip(t.id),
                         Cmd::Print => v.print(),
                         Cmd::ZoomIn => v.zoom(0.1),
                         Cmd::ZoomOut => v.zoom(-0.1),
@@ -1550,7 +1623,7 @@ impl App {
         let sleep_secs = if over { self.set.sleep_secs.min(5) } else { self.set.sleep_secs };
         let (sleep, drop_after) = (Duration::from_secs(sleep_secs), Duration::from_secs(self.set.discard_min * 60));
         for (i, t) in self.tabs.iter_mut().enumerate() {
-            if t.shown || t.audio || t.downloads > 0 || t.loading {
+            if t.shown || t.audio || t.pip || t.downloads > 0 || t.loading {
                 t.seen = Instant::now();
                 continue;
             }
@@ -1592,6 +1665,28 @@ impl App {
         self.tabs.iter().any(|t| t.burn.is_some()) && !self.minimized
     }
 
+    /// Kursor sedang di atas bar tab samping.
+    fn over_side(&self) -> bool {
+        let mut p = POINT::default();
+        unsafe {
+            let _ = GetCursorPos(&mut p);
+            let _ = ScreenToClient(self.hwnd, &mut p);
+        }
+        p.x >= 0 && p.x < self.content.left && p.y >= self.content.top
+    }
+
+    fn import(&mut self, file: &std::path::Path) {
+        let Some(new) = std::fs::read(file).ok().and_then(|b| crate::shell::read(&b)) else {
+            self.modals.push(Modal::Msg(tr("Bookmark di browser itu tidak bisa dibaca.").into()));
+            return;
+        };
+        let mut have: std::collections::HashSet<String> = self.marks.iter().map(|m| m.url.clone()).collect();
+        let before = self.marks.len();
+        self.marks.extend(new.into_iter().filter(|b| have.insert(b.url.clone())));
+        self.save_marks();
+        self.modals.push(Modal::Msg(trf("{} bookmark ditambahkan. Yang sudah ada tidak digandakan.", &[&(self.marks.len() - before)])));
+    }
+
     fn use_image(&mut self, src: PathBuf) {
         let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("jpg").to_ascii_lowercase();
         if Image::from_file(&src).is_none() {
@@ -1626,7 +1721,8 @@ impl App {
         let mut r = RECT::default();
         let _ = unsafe { GetClientRect(self.hwnd, &mut r) };
         let top = self.chrome_h();
-        let content = rect(0, top, r.right, (r.bottom - top).max(0));
+        let side = self.side_w(r.right);
+        let content = rect(side, top, r.right - side, (r.bottom - top).max(0));
         let resized = content != self.content && !self.minimized;
         if resized {
             self.content = content;
@@ -1850,7 +1946,8 @@ impl App {
 
     fn mouse_move(&mut self, x: i32, y: i32, left: bool) -> bool {
         if let (true, Some(Hit::Tab(id))) = (left, self.pressed) {
-            let to = ((x - self.s(10)) / self.tab_w.max(1)).clamp(0, self.tabs.len() as i32 - 1) as usize;
+            let at = if self.set.side_tabs { (y - self.content.top - self.s(46) + self.side_scroll).max(0) / self.s(37) } else { (x - self.s(10)) / self.tab_w.max(1) };
+            let to = at.clamp(0, self.tabs.len() as i32 - 1) as usize;
             if let Some(from) = self.index(id).filter(|f| *f != to) {
                 let t = self.tabs.remove(from);
                 self.tabs.insert(to, t);
@@ -1966,6 +2063,7 @@ mod tests {
         assert_eq!(map_key(VK_T.0, true, false, false), Some(Cmd::NewTab));
         assert_eq!(map_key(VK_T.0, true, true, false), Some(Cmd::Reopen));
         assert_eq!(map_key(VK_E.0, true, true, false), Some(Cmd::Burn));
+        assert_eq!(map_key(VK_P.0, false, false, true), Some(Cmd::Pip));
         assert_eq!(map_key(0x39, true, false, false), Some(Cmd::TabN(8)));
         assert_eq!(map_key(VK_T.0, false, false, false), None);
         // AltGr (Ctrl+Alt) dipakai untuk mengetik, bukan pintasan.

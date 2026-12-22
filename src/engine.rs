@@ -505,6 +505,16 @@ impl View {
             let _ = unsafe { w.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER) };
         }
     }
+    /// Pindahkan video di halaman ke jendela kecil yang selalu di atas, atau kembalikan.
+    pub fn pip(&self, id: u64) {
+        let ask = serde_json::json!({ "expression": PIP_JS, "userGesture": true, "awaitPromise": true, "returnByValue": true });
+        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |_, r| {
+            let v: serde_json::Value = serde_json::from_str(&r).unwrap_or_default();
+            post(Ev::Pip(id, v["result"]["value"].as_str() == Some("on"), v["result"]["value"].as_str() == Some("off")));
+            Ok(())
+        }));
+        let _ = unsafe { self.web.CallDevToolsProtocolMethod(windows::core::w!("Runtime.evaluate"), &HSTRING::from(ask.to_string()), &done) };
+    }
     pub fn zoom_now(&self) -> f64 {
         let mut z = 1.0;
         let _ = unsafe { self.ctl.ZoomFactor(&mut z) };
@@ -519,6 +529,16 @@ impl View {
         }
     }
 }
+
+/// Video yang sedang diputar didahulukan, lalu yang paling besar. Bingkai dari situs lain tidak terjangkau.
+const PIP_JS: &str = r#"(async()=>{const all=[];const walk=d=>{all.push(...d.querySelectorAll('video'));
+for(const f of d.querySelectorAll('iframe')){try{if(f.contentDocument)walk(f.contentDocument)}catch{}}};walk(document);
+const on=all.map(v=>v.ownerDocument).find(d=>d.pictureInPictureElement);
+if(on){await on.exitPictureInPicture();return 'off'}
+const size=v=>v.clientWidth*v.clientHeight;
+const v=all.filter(v=>v.readyState>0).sort((a,b)=>(a.paused-b.paused)||size(b)-size(a))[0];
+if(!v)return 'none';v.disablePictureInPicture=false;
+try{await v.requestPictureInPicture();return 'on'}catch(e){return String(e)}})()"#;
 
 const BRANDS_JS: &str = r#"(()=>{const d=navigator.userAgentData,P=self.NavigatorUAData&&NavigatorUAData.prototype;
 if(!d||!P||!d.brands.some(b=>/Edge/.test(b.brand)))return;

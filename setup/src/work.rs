@@ -203,6 +203,12 @@ pub fn uninstall(with_data: bool, step: impl Fn(f32)) -> Result<PathBuf, String>
         gone(&l)?;
     }
     let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, KEY) };
+    // Pendaftaran sebagai browser, yang dibuat Madify saat pengguna menjadikannya default.
+    unsafe {
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Classes\\MadifyHTML"));
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Clients\\StartMenuInternet\\Madify"));
+        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, w!("Software\\RegisteredApplications"), w!("Madify"));
+    }
     step(0.7);
     if with_data && data().exists() {
         std::fs::remove_dir_all(data()).map_err(|e| e.to_string())?;

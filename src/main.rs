@@ -7,6 +7,7 @@ mod gfx;
 mod google;
 mod lang;
 mod scene;
+mod shell;
 mod store;
 mod update;
 
@@ -160,9 +161,20 @@ unsafe fn run(dir: PathBuf, private: bool, url: Option<String>, tag: &HSTRING) -
     APP.set(Some(app));
     // Tab harus ada lebih dulu: ShowWindow langsung memicu WM_SIZE.
     APP.with_borrow_mut(|a| a.as_mut().unwrap().start(url));
+    let big = APP.with_borrow_mut(|a| a.as_mut().unwrap().saved_place()).is_some_and(|p| {
+        let r = RECT { left: p.0, top: p.1, right: p.2, bottom: p.3 };
+        // Monitornya bisa saja sudah dicabut: bilah atas harus tetap terjangkau.
+        let bar = RECT { bottom: r.top + 40, ..r };
+        if r.right - r.left < 200 || r.bottom - r.top < 200 || MonitorFromRect(&bar, MONITOR_DEFAULTTONULL).is_invalid() {
+            return false;
+        }
+        let wp = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, showCmd: SW_HIDE.0 as u32, rcNormalPosition: r, ..Default::default() };
+        let _ = SetWindowPlacement(hwnd, &wp);
+        p.4
+    });
     // Terapkan WM_NCCALCSIZE: bar judul bawaan hilang, bar tab naik ke atas.
     let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-    let _ = ShowWindow(hwnd, SW_SHOWDEFAULT);
+    let _ = ShowWindow(hwnd, if big { SW_SHOWMAXIMIZED } else { SW_SHOWDEFAULT });
     drain();
     SetTimer(Some(hwnd), 1, 5000, None);
 

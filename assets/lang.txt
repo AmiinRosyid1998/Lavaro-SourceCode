@@ -286,3 +286,19 @@ Madify sudah terpasang|Madify is already installed|Madify ya está instalado|Mad
 Versi {}, sama dengan installer ini|Version {}, the same as this installer|Versión {}, la misma que este instalador|版本 {}，与此安装程序相同
 Versi {} lebih baru dari installer ini ({})|Version {} is newer than this installer ({})|La versión {} es más reciente que este instalador ({})|版本 {} 比此安装程序 ({}) 更新
 Pasang ulang|Reinstall|Reinstalar|重新安装
+Tab vertikal|Vertical tabs|Pestañas verticales|垂直标签页
+Tab mendatar|Horizontal tabs|Pestañas horizontales|水平标签页
+Tab berjajar ke bawah di sisi kiri. Ctrl+Shift+,|Tabs run down the left side. Ctrl+Shift+,|Las pestañas van en el lado izquierdo. Ctrl+Shift+,|标签页显示在左侧。Ctrl+Shift+,
+Browser default|Default browser|Navegador predeterminado|默认浏览器
+Tautan dari aplikasi lain dibuka di Madify|Links from other apps open in Madify|Los enlaces de otras aplicaciones se abren en Madify|其他应用中的链接会在 Madify 中打开
+Buka pengaturan Windows, lalu pilih Madify|Opens Windows settings, where you choose Madify|Abre la configuración de Windows para elegir Madify|打开 Windows 设置并选择 Madify
+Jadikan default|Make default|Predeterminar|设为默认
+Pengaturan Windows tidak bisa dibuka.|Windows settings could not be opened.|No se pudo abrir la configuración de Windows.|无法打开 Windows 设置。
+Impor bookmark|Import bookmarks|Importar marcadores|导入书签
+Dari Chrome, Edge, Brave, Vivaldi, atau Opera di komputer ini|From Chrome, Edge, Brave, Vivaldi, or Opera on this computer|Desde Chrome, Edge, Brave, Vivaldi u Opera en este equipo|从此电脑上的 Chrome、Edge、Brave、Vivaldi 或 Opera 导入
+Impor|Import|Importar|导入
+Tidak ada bookmark dari browser lain di komputer ini.|No bookmarks from other browsers were found on this computer.|No se encontraron marcadores de otros navegadores en este equipo.|在此电脑上未找到其他浏览器的书签。
+Bookmark di browser itu tidak bisa dibaca.|The bookmarks in that browser could not be read.|No se pudieron leer los marcadores de ese navegador.|无法读取该浏览器的书签。
+{} bookmark ditambahkan. Yang sudah ada tidak digandakan.|{} bookmarks added. Ones you already had were skipped.|{} marcadores añadidos. Se omitieron los que ya tenías.|已添加 {} 个书签，已有的书签已跳过。
+Video di jendela kecil|Picture-in-picture|Imagen en imagen|画中画
+Tidak ada video yang bisa dipindah di halaman ini. Putar videonya dulu, lalu coba lagi.|No video on this page can be moved. Play the video first, then try again.|Ningún vídeo de esta página se puede mover. Reprodúcelo primero e inténtalo de nuevo.|此页面没有可移动的视频。请先播放视频，然后重试。

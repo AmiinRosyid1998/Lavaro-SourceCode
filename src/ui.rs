@@ -127,8 +127,8 @@ impl App {
 
     // ---- animasi ----
 
-    fn toggles(&self) -> [bool; 5] {
-        [self.set.adblock, self.set.bookmark_bar, self.set.restore, self.set.live_wall, self.set.updates]
+    fn toggles(&self) -> [bool; 6] {
+        [self.set.adblock, self.set.bookmark_bar, self.set.restore, self.set.live_wall, self.set.updates, self.set.side_tabs]
     }
 
     pub(super) fn moving(&self) -> bool {
@@ -169,9 +169,15 @@ impl App {
 
     // ---- komponen ----
 
+    /// Lebar toolbar. Dengan tab vertikal, tombol jendela dan celah untuk menggeser ikut di baris ini.
+    fn bar_w(&self, w: i32) -> i32 {
+        if self.set.side_tabs { w - self.s(138 + 32) } else { w }
+    }
+
     pub(super) fn omni_rect(&self, w: i32) -> RECT {
         let x = self.s(166);
-        rect(x, self.s(47), (w - x - self.s(162) - self.dl_pill_w(w)).max(self.s(60)), self.s(34))
+        let w = self.bar_w(w);
+        rect(x, self.s(47) - self.lift(), (w - x - self.s(162) - self.dl_pill_w(w)).max(self.s(60)), self.s(34))
     }
 
     pub(super) fn button(&mut self, c: &Canvas, r: RECT, glyph: &str, h: Hit, enabled: bool, color: Option<u32>) {
@@ -319,12 +325,19 @@ impl App {
         }
         let buf = Surface::new(dc, r.right, h);
         self.hits.clear();
+        let side = self.content.left;
         if !web {
             self.scroll_max = 0;
+            // Halaman selalu digambar mulai dari kiri nol, lalu digeser ke kanan bar tab samping.
+            let real = self.content;
+            let part = (side > 0).then(|| Surface::new(dc, real.right - side, h));
+            let whole = &buf;
+            let buf = part.as_ref().unwrap_or(whole);
+            self.content = RECT { left: 0, right: real.right - side, ..real };
             match self.tabs[self.active].page {
-                Page::Home => self.paint_home(&buf),
-                Page::Settings => self.paint_settings(&buf),
-                Page::Downloads => self.paint_downloads(&buf),
+                Page::Home => self.paint_home(buf),
+                Page::Settings => self.paint_settings(buf),
+                Page::Downloads => self.paint_downloads(buf),
                 Page::Web if self.tabs[self.active].err.is_some() => {
                     let (t, u) = self.tabs[self.active].err.unwrap_or_default();
                     self.paint_error(&Canvas::new(buf.dc), t, u);
@@ -337,13 +350,23 @@ impl App {
                     c.logo(cx - self.s(19), cy - self.s(20), self.s(38));
                     c.arc(&rect(cx - d / 2, cy - d / 2, d, d), self.s(3), op(self.ac()), self.spin, 100.0);
                 }
-                _ => self.paint_list(&buf),
+                _ => self.paint_list(buf),
+            }
+            self.content = real;
+            if let Some(p) = &part {
+                self.hits.iter_mut().for_each(|(r, _)| (r.left, r.right) = (r.left + side, r.right + side));
+                p.copy_to(whole.dc, side, 0);
             }
         }
         if top > 0 {
             // Bagian halaman yang tergulir ke bawah toolbar tidak boleh menangkap klik.
             self.hits.iter_mut().for_each(|(r, _)| r.top = r.top.max(top));
             self.paint_chrome(&buf, r.right);
+        }
+        if side > 0 {
+            let bar = Surface::new(dc, side, r.bottom - top);
+            self.paint_side(&bar, top);
+            bar.copy_to(if web { dc } else { buf.dc }, 0, top);
         }
         buf.copy_to(dc, 0, 0);
         if self.scroll > self.scroll_max {
@@ -394,105 +417,30 @@ impl App {
             self.hits.push((r, hit));
         }
 
-        let n = self.tabs.len() as i32;
-        self.tab_w = ((w - s(10 + 44 + 138 + 24)) / n).clamp(1, s(224));
-        let tw = self.tab_w;
-        for i in 0..self.tabs.len() {
-            let t = &self.tabs[i];
-            let (id, on) = (t.id, i == self.active);
-            let r = rect(s(10) + i as i32 * tw, s(6), (tw - s(4)).max(1), s(33));
-            let v = self.glow(Hit::Tab(id)).max(self.glow(Hit::TabClose(id))).max(self.glow(Hit::TabAudio(id)));
-            if on {
-                c.round(&r, s(11), op(lerp(k.hover, ac, 0.22)));
-                c.round(&inset(&r, 1), s(10), op(k.hover));
-            } else if v > 0.0 {
-                c.round(&r, s(11), ((v * 255.0) as u32) << 24 | k.field);
-            } else if i + 1 < self.tabs.len() && i + 1 != self.active {
-                c.fill(&rect(r.right + s(1), r.top + s(10), 1, s(13)), k.hover);
+        if !self.set.side_tabs {
+            let n = self.tabs.len() as i32;
+            self.tab_w = ((w - s(10 + 44 + 138 + 24)) / n).clamp(1, s(224));
+            let tw = self.tab_w;
+            for i in 0..self.tabs.len() {
+                self.paint_tab(&c, i, rect(s(10) + i as i32 * tw, s(6), (tw - s(4)).max(1), s(33)), tw, 0);
             }
-            if let Some(end) = t.burn {
-                // sumbu Tab Bara: memendek sampai tab hangus
-                let total = (self.set.burn_min * 60).max(1) as f32;
-                let left = (end.saturating_duration_since(Instant::now()).as_secs_f32() / total).clamp(0.0, 1.0);
-                let full = r.right - r.left - s(20);
-                let len = ((full as f32 * left) as i32).max(s(4));
-                c.round(&rect(r.left + s(10), r.bottom - s(3), full, s(2)), s(1), op(k.field));
-                c.round2(&rect(r.left + s(10), r.bottom - s(3), len, s(2)), s(1), 0xffe0_2a55, 0xffff_a63a);
-                c.round(&rect(r.left + s(8) + len, r.bottom - s(5), s(6), s(6)), s(3), 0xffff_d070);
-            } else if on {
-                let (m, half) = ((r.left + r.right) / 2, s(13).min(tw / 4));
-                c.round2(&rect(m - half, r.bottom - s(3), half * 2, s(3)), s(2), ga, gb);
-            }
-            self.hits.push((r, Hit::Tab(id)));
-            let mut x = r.left + s(11);
-            let mut right = r.right - s(6);
-            if tw >= s(40) {
-                let iy = r.top + s(8);
-                let ir = rect(x, iy, s(16), s(16));
-                if t.loading {
-                    c.arc(&ir, s(2), op(ac), self.spin, 260.0);
-                } else if t.burn.is_some() && t.page != Page::Web {
-                    c.text("\u{ECAD}", &ir, &self.fonts.icon, 0xffa63a, CENTER);
-                } else if t.page == Page::Web {
-                    self.badge(&c, &t.url, t.label(), x, iy, s(16), t.icon.as_ref());
-                } else {
-                    let g = match t.page {
-                        Page::History => "\u{E81C}",
-                        Page::Bookmarks => "\u{E734}",
-                        Page::Settings => "\u{E713}",
-                        Page::Memory => "\u{E950}",
-                        Page::Downloads => "\u{E896}",
-                        _ => "",
-                    };
-                    if g.is_empty() {
-                        c.logo(x - s(1), iy - s(1), s(18));
-                    } else {
-                        c.text(g, &ir, &self.fonts.icon, ac, CENTER);
-                    }
-                }
-                x += s(25);
-            }
-            let close = tw >= s(90) || (on && tw >= s(64));
-            let sleeping = t.page == Page::Web && t.view.as_ref().is_none_or(|v| v.suspended) && !t.creating;
-            let audio = (t.audio || t.muted).then_some(t.muted);
-            if close {
-                let cr = rect(right - s(21), r.top + s(6), s(21), s(21));
-                if on || v > 0.0 {
-                    let g = self.glow(Hit::TabClose(id));
-                    if g > 0.0 {
-                        c.round(&cr, s(7), ((g * 255.0) as u32) << 24 | 0xe0263c);
-                    }
-                    c.text("\u{E8BB}", &cr, &self.fonts.tiny, lerp(k.dim, 0xffffff, g), CENTER);
-                }
-                self.hits.push((cr, Hit::TabClose(id)));
-                right -= s(25);
-            }
-            if let (Some(m), true) = (audio, tw >= s(110)) {
-                let ar = rect(right - s(20), r.top + s(6), s(20), s(21));
-                c.text(if m { "\u{E74F}" } else { "\u{E767}" }, &ar, &self.fonts.icon, ac, CENTER);
-                self.hits.push((ar, Hit::TabAudio(id)));
-                right -= s(24);
-            }
-            if right > x {
-                let fg = if on { k.text } else if sleeping { lerp(k.bar, k.dim, 0.6) } else { lerp(k.dim, k.text, v) };
-                c.text(t.label(), &RECT { left: x, top: r.top, right, bottom: r.bottom - s(1) }, &self.fonts.ui, fg, LEFT);
-            }
+            self.button(&c, rect(s(12) + n * tw, s(7), s(32), s(31)), "\u{E710}", Hit::NewTab, true, None);
         }
-        self.button(&c, rect(s(12) + n * tw, s(7), s(32), s(31)), "\u{E710}", Hit::NewTab, true, None);
 
         let t = &self.tabs[self.active];
         let (page, loading, burn) = (t.page, t.loading, t.burn.is_some());
         let back = page != Page::Home;
         let fwd = if page == Page::Web { t.fwd } else { !t.url.is_empty() };
         let url = t.url.clone();
-        let y = s(47);
+        // Dengan tab vertikal toolbar menempati baris paling atas, di kiri tombol jendela.
+        let (full_w, w, y) = (w, self.bar_w(w), s(47) - self.lift());
         self.button(&c, rect(s(10), y, s(34), s(34)), "\u{E72B}", Hit::Back, back, None);
         self.button(&c, rect(s(47), y, s(34), s(34)), "\u{E72A}", Hit::Forward, fwd, None);
         let g = if loading && page == Page::Web { "\u{E711}" } else { "\u{E72C}" };
         self.button(&c, rect(s(84), y, s(34), s(34)), g, Hit::Reload, true, None);
         self.button(&c, rect(s(121), y, s(34), s(34)), "\u{E80F}", Hit::Home, true, None);
 
-        let o = self.omni_rect(w);
+        let o = self.omni_rect(full_w);
         let focused = unsafe { GetFocus() } == self.edit;
         if focused {
             c.round2(&inset(&o, -s(5)), s(22), 0x30 << 24 | ga & 0xffffff, 0x30 << 24 | gb & 0xffffff);
@@ -542,6 +490,7 @@ impl App {
         self.hits.push((m, Hit::Meter));
         self.button(&c, rect(w - s(44), y, s(34), s(34)), "\u{E712}", Hit::Menu, true, None);
 
+        let w = full_w;
         if self.set.bookmark_bar {
             let mut x = s(10);
             for i in 0..self.marks.len() {
@@ -550,7 +499,7 @@ impl App {
                 if x + bw > w - s(8) {
                     break;
                 }
-                let r = rect(x, s(88), bw, s(27));
+                let r = rect(x, s(88) - self.lift(), bw, s(27));
                 let g = self.glow(Hit::Mark(i));
                 if g > 0.0 {
                     c.round(&r, s(9), ((g * 255.0) as u32) << 24 | k.hover);
@@ -570,6 +519,134 @@ impl App {
         } else if page != Page::Home {
             c.fill(&rect(0, h - 1, w, 1), k.field);
         }
+    }
+
+    /// Satu tab di `r`. `tw` = lebar jatahnya; `dy` = jarak kanvas dari atas jendela (nol untuk bar tab atas).
+    fn paint_tab(&mut self, c: &Canvas, i: usize, r: RECT, tw: i32, dy: i32) {
+        let k = self.col();
+        let dpi = self.dpi;
+        let s = move |v: i32| v * dpi / 96;
+        let (ga, gb) = self.grad();
+        let ac = self.ac();
+        let down = |r: RECT| RECT { top: r.top + dy, bottom: r.bottom + dy, ..r };
+        let t = &self.tabs[i];
+        let (id, on) = (t.id, i == self.active);
+        let v = self.glow(Hit::Tab(id)).max(self.glow(Hit::TabClose(id))).max(self.glow(Hit::TabAudio(id)));
+        if on {
+            c.round(&r, s(11), op(lerp(k.hover, ac, 0.22)));
+            c.round(&inset(&r, 1), s(10), op(k.hover));
+        } else if v > 0.0 {
+            c.round(&r, s(11), ((v * 255.0) as u32) << 24 | k.field);
+        } else if dy == 0 && i + 1 < self.tabs.len() && i + 1 != self.active {
+            c.fill(&rect(r.right + s(1), r.top + s(10), 1, s(13)), k.hover);
+        }
+        if let Some(end) = t.burn {
+            // sumbu Tab Bara: memendek sampai tab hangus
+            let total = (self.set.burn_min * 60).max(1) as f32;
+            let left = (end.saturating_duration_since(Instant::now()).as_secs_f32() / total).clamp(0.0, 1.0);
+            let full = r.right - r.left - s(20);
+            let len = ((full as f32 * left) as i32).max(s(4));
+            c.round(&rect(r.left + s(10), r.bottom - s(3), full, s(2)), s(1), op(k.field));
+            c.round2(&rect(r.left + s(10), r.bottom - s(3), len, s(2)), s(1), 0xffe0_2a55, 0xffff_a63a);
+            c.round(&rect(r.left + s(8) + len, r.bottom - s(5), s(6), s(6)), s(3), 0xffff_d070);
+        } else if on {
+            let (m, half) = ((r.left + r.right) / 2, s(13).min(tw / 4));
+            c.round2(&rect(m - half, r.bottom - s(3), half * 2, s(3)), s(2), ga, gb);
+        }
+        self.hits.push((down(r), Hit::Tab(id)));
+        let mut x = r.left + s(11);
+        let mut right = r.right - s(6);
+        if tw >= s(40) {
+            let iy = r.top + s(8);
+            let ir = rect(x, iy, s(16), s(16));
+            if t.loading {
+                c.arc(&ir, s(2), op(ac), self.spin, 260.0);
+            } else if t.burn.is_some() && t.page != Page::Web {
+                c.text("\u{ECAD}", &ir, &self.fonts.icon, 0xffa63a, CENTER);
+            } else if t.page == Page::Web {
+                self.badge(c, &t.url, t.label(), x, iy, s(16), t.icon.as_ref());
+            } else {
+                let g = match t.page {
+                    Page::History => "\u{E81C}",
+                    Page::Bookmarks => "\u{E734}",
+                    Page::Settings => "\u{E713}",
+                    Page::Memory => "\u{E950}",
+                    Page::Downloads => "\u{E896}",
+                    _ => "",
+                };
+                if g.is_empty() {
+                    c.logo(x - s(1), iy - s(1), s(18));
+                } else {
+                    c.text(g, &ir, &self.fonts.icon, ac, CENTER);
+                }
+            }
+            x += s(25);
+        }
+        let close = tw >= s(90) || (on && tw >= s(64));
+        let sleeping = t.page == Page::Web && t.view.as_ref().is_none_or(|v| v.suspended) && !t.creating;
+        let audio = (t.audio || t.muted).then_some(t.muted);
+        if close {
+            let cr = rect(right - s(21), r.top + s(6), s(21), s(21));
+            if on || v > 0.0 {
+                let g = self.glow(Hit::TabClose(id));
+                if g > 0.0 {
+                    c.round(&cr, s(7), ((g * 255.0) as u32) << 24 | 0xe0263c);
+                }
+                c.text("\u{E8BB}", &cr, &self.fonts.tiny, lerp(k.dim, 0xffffff, g), CENTER);
+            }
+            self.hits.push((down(cr), Hit::TabClose(id)));
+            right -= s(25);
+        }
+        if let (Some(m), true) = (audio, tw >= s(110)) {
+            let ar = rect(right - s(20), r.top + s(6), s(20), s(21));
+            c.text(if m { "\u{E74F}" } else { "\u{E767}" }, &ar, &self.fonts.icon, ac, CENTER);
+            self.hits.push((down(ar), Hit::TabAudio(id)));
+            right -= s(24);
+        }
+        if right > x + s(12) {
+            let fg = if on { k.text } else if sleeping { lerp(k.bar, k.dim, 0.6) } else { lerp(k.dim, k.text, v) };
+            c.text(t.label(), &RECT { left: x, top: r.top, right, bottom: r.bottom - s(1) }, &self.fonts.ui, fg, LEFT);
+        }
+    }
+
+    /// Bar tab samping, digambar di kanvasnya sendiri yang mulai di `dy`.
+    fn paint_side(&mut self, buf: &Surface, dy: i32) {
+        let c = Canvas::new(buf.dc);
+        let k = self.col();
+        let dpi = self.dpi;
+        let s = move |v: i32| v * dpi / 96;
+        let base = if self.private { lerp(k.bar, 0x4a2a86, 0.45) } else { k.bar };
+        c.fill(&rect(0, 0, buf.w, buf.h), base);
+        let (w, step, top) = (buf.w - s(16), s(37), s(46));
+        let n = self.tabs.len() as i32;
+        let view = (buf.h - top - s(6)).max(step);
+        let id = self.tabs[self.active].id;
+        if id != self.side_seen {
+            self.side_seen = id;
+            let y = self.active as i32 * step;
+            self.side_scroll = self.side_scroll.min(y).max(y + step - view);
+        }
+        self.side_scroll = self.side_scroll.clamp(0, (n * step - view).max(0));
+        for i in 0..self.tabs.len() {
+            let y = top + i as i32 * step - self.side_scroll;
+            if y + step > top && y < buf.h {
+                self.paint_tab(&c, i, rect(s(8), y, w, s(33)), w + s(4), dy);
+            }
+        }
+        // Kepala digambar terakhir supaya tab yang tergulir tidak menembusnya.
+        c.fill(&rect(0, 0, buf.w, top), base);
+        let r = rect(s(8), s(6), w, s(33));
+        let real = RECT { top: r.top + dy, bottom: r.bottom + dy, ..r };
+        self.hits.iter_mut().filter(|(_, h)| matches!(h, Hit::Tab(_) | Hit::TabClose(_) | Hit::TabAudio(_))).for_each(|(r, _)| r.top = r.top.max(dy + top));
+        let g = self.glow(Hit::NewTab);
+        c.round(&r, s(11), op(lerp(lerp(k.field, base, 0.35), k.hover, g)));
+        let wide = w > s(100);
+        c.text("\u{E710}", &rect(r.left + if wide { s(9) } else { (w - s(20)) / 2 }, r.top, s(20), s(33)), &self.fonts.icon, self.ac(), CENTER);
+        if wide {
+            c.text(tr("Tab baru"), &RECT { left: r.left + s(36), right: r.right - s(8), ..r }, &self.fonts.semi, k.text, LEFT);
+        }
+        self.hits.push((real, Hit::NewTab));
+        c.fill(&rect(buf.w - 1, 0, 1, buf.h), k.field);
     }
 
     // ---- home ----
@@ -793,6 +870,8 @@ impl App {
                 y += rh + gap;
                 self.toggle_row(&c, row(y), "\u{E734}", "Bar bookmark", "Deretan bookmark di bawah kotak alamat", 1);
                 y += rh + gap;
+                self.toggle_row(&c, row(y), "\u{E8FD}", "Tab vertikal", "Tab berjajar ke bawah di sisi kiri. Ctrl+Shift+,", 5);
+                y += rh + gap;
             }
             1 => {
                 self.toggle_row(&c, row(y), "\u{ECAD}", "Kawah Hidup", "Lava di wallpaper Kawah membesar saat memori naik, langitnya ikut jam", 3);
@@ -855,16 +934,27 @@ impl App {
                 y += rh + gap;
                 self.toggle_row(&c, row(y), "\u{E81C}", "Pulihkan tab saat Madify dibuka", "Halaman baru dimuat ketika tabnya diklik", 2);
                 y += rh + gap;
+                if crate::store::package().is_none() {
+                    if self.is_default {
+                        self.row_card(&c, row(y), "\u{E73E}", "Browser default", "Tautan dari aplikasi lain dibuka di Madify", right, 0.0);
+                    } else {
+                        self.button_row(&c, row(y), "\u{E774}", "Browser default", "Buka pengaturan Windows, lalu pilih Madify", "Jadikan default", 8, false);
+                    }
+                    y += rh + gap;
+                }
+                self.button_row(&c, row(y), "\u{E8B5}", "Impor bookmark", "Dari Chrome, Edge, Brave, Vivaldi, atau Opera di komputer ini", "Impor", 9, false);
+                y += rh + gap;
                 let dir = self.dir.display().to_string();
                 self.button_row(&c, row(y), "\u{E8B7}", "Folder data", &dir, "Buka folder", 3, false);
                 y += rh + gap;
             }
             5 => {
-                const KEYS: [(&str, &str); 14] = [
+                const KEYS: [(&str, &str); 16] = [
                     ("Tab baru", "Ctrl+T"), ("Tab Bara", "Ctrl+Shift+E"), ("Tutup tab", "Ctrl+W"),
                     ("Buka lagi tab tertutup", "Ctrl+Shift+T"), ("Pindah tab", "Ctrl+Tab"), ("Kotak alamat", "Ctrl+L"),
                     ("Bookmark halaman", "Ctrl+D"), ("Riwayat", "Ctrl+H"), ("Unduhan", "Ctrl+J"), ("Cari di halaman", "Ctrl+F"),
                     ("Jendela privat", "Ctrl+Shift+N"), ("Muat ulang", "F5"), ("Layar penuh", "F11"), ("Home page", "Alt+Home"),
+                    ("Video di jendela kecil", "Alt+P"), ("Tab vertikal", "Ctrl+Shift+,"),
                 ];
                 let cols = if w >= s(620) { 2 } else { 1 };
                 let cw = (w - (cols - 1) * gap) / cols;
@@ -1255,6 +1345,7 @@ impl App {
                 1 => self.set.bookmark_bar = !self.set.bookmark_bar,
                 2 => self.set.restore = !self.set.restore,
                 3 => self.set.live_wall = !self.set.live_wall,
+                5 => self.set.side_tabs = !self.set.side_tabs,
                 _ => self.set.updates = !self.set.updates,
             },
             _ => match i {
@@ -1267,6 +1358,12 @@ impl App {
                 4 => self.command(Cmd::Burn),
                 6 => self.intro_start(),
                 7 => self.restart_engine(),
+                8 => {
+                    if let Err(e) = crate::shell::ask_default() {
+                        self.modals.push(Modal::Msg(format!("{}\n\n{e}", tr("Pengaturan Windows tidak bisa dibuka."))));
+                    }
+                }
+                9 => self.modals.push(Modal::ImportMenu),
                 _ => self.handle(Ev::Douse),
             },
         }
@@ -1417,6 +1514,7 @@ impl App {
                         cmd("\u{E734}", "Bookmark", "Ctrl+Shift+O", Cmd::Bookmarks),
                         cmd("\u{E896}", "Unduhan", "Ctrl+J", Cmd::Downloads),
                         cmd("\u{E7A7}", "Buka lagi tab tertutup", "Ctrl+Shift+T", Cmd::Reopen),
+                        cmd("\u{E8A7}", "Video di jendela kecil", "Alt+P", Cmd::Pip),
                         cmd("\u{E749}", "Cetak", "Ctrl+P", Cmd::Print),
                         sep(),
                         cmd("\u{E950}", "Pemakaian memori", "", Cmd::Memory),
@@ -1446,6 +1544,8 @@ impl App {
                     if self.index(id).is_some_and(|i| self.tabs[i].burn.is_some()) {
                         v.push(item("\u{ECAD}", "Isi ulang waktu hangus", "", Some(Ev::Refuel(id))));
                     }
+                    let side = if self.set.side_tabs { "Tab mendatar" } else { "Tab vertikal" };
+                    v.push(cmd("\u{E8FD}", side, "", Cmd::SideTabs));
                     v.push(sep());
                     v.push(item("\u{E711}", "Tutup tab", "Ctrl+W", Some(Ev::CloseTab(id))));
                     v.push(item("\u{E8BB}", "Tutup tab lainnya", "", Some(Ev::CloseOthers(id))));
@@ -1474,6 +1574,14 @@ impl App {
                     v.push(Item { look: Look::Row, glyph: "\u{E8B9}", text: tr("Pilih gambar sendiri").into(), key: "", on: cur.starts_with("file:"), ev: Some(Ev::PickImage) });
                     v.push(item("\u{E713}", "Pengaturan tampilan", "", Some(Ev::Section(0))));
                     self.open_menu(v, 250, 5, Some(Hit::Wall));
+                }
+                Modal::ImportMenu => {
+                    let v: Vec<Item> = crate::shell::sources().into_iter().map(|(n, f)| item("\u{E734}", &n, "", Some(Ev::Import(f)))).collect();
+                    if v.is_empty() {
+                        self.open_ask("Tidak ada bookmark dari browser lain di komputer ini.".into(), "Oke", None, false);
+                    } else {
+                        self.open_menu(v, 260, 6, Some(Hit::Set(BUTTON, 9)));
+                    }
                 }
                 Modal::Msg(t) => self.open_ask(t, "Oke", None, false),
                 Modal::ConfirmClose(id) => {

@@ -42,6 +42,8 @@ pub struct Settings {
     pub updates: bool,
     /// Sambutan pertama kali sudah dilewati.
     pub welcomed: bool,
+    /// Tab berjajar ke bawah di sisi kiri.
+    pub side_tabs: bool,
 }
 
 impl Default for Settings {
@@ -64,6 +66,7 @@ impl Default for Settings {
             dns_own: String::new(),
             updates: true,
             welcomed: false,
+            side_tabs: false,
         }
     }
 }
@@ -86,6 +89,10 @@ pub struct Session {
     pub tabs: Vec<Bookmark>,
     pub active: usize,
 }
+
+/// Letak jendela terakhir: kiri, atas, kanan, bawah, dan apakah diperbesar.
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Place(pub i32, pub i32, pub i32, pub i32, pub bool);
 
 /// Nama keluarga paket bila Madify dipasang dari Microsoft Store (MSIX), selain itu None.
 pub fn package() -> Option<String> {
