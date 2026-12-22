@@ -680,22 +680,34 @@ const v=all.filter(v=>v.readyState>0).sort((a,b)=>(a.paused-b.paused)||size(b)-s
 if(!v)return 'none';v.disablePictureInPicture=false;
 try{await v.requestPictureInPicture();return 'on'}catch(e){return String(e)}})()"#;
 
-/// Lenyapkan iklan di YouTube (termasuk iklan video yang dilewati otomatis) dan slot iklan Spotify.
-/// Iklan audio Spotify tidak bisa dihapus dari sini karena bercampur dengan lagu di saluran yang sama.
-const ADCLEAN: &str = r#"(()=>{try{const h=location.hostname;
-if(/(^|\.)youtube(-nocookie)?\.com$/.test(h)){
- const css=`.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,.ytp-ad-image-overlay,ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer,ytd-promoted-sparkles-web-renderer,ytd-display-ad-renderer,ytd-companion-slot-renderer,#masthead-ad,#player-ads,ytmusic-mealbar-promo-renderer{display:none!important}`;
- const st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);
- const skip=()=>{const p=document.querySelector('.html5-video-player'),v=document.querySelector('video');
-  if(p&&p.classList.contains('ad-showing')){if(v&&isFinite(v.duration)&&v.duration>0){try{v.currentTime=v.duration;v.muted=true;}catch(e){}}
-   const b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-skip-button-container button');if(b)b.click();}
-  const o=document.querySelector('.ytp-ad-overlay-close-button,.ytp-ad-overlay-close-container button');if(o)o.click();};
+/// Pemblokir iklan sisi halaman, gaya Brave: sembunyikan unit iklan umum di SEMUA situs, dan di
+/// YouTube buang iklan video dari respons player API (adPlacements/adSlots/playerAds) sebelum
+/// pemutar membacanya, lalu lewati sisa iklan yang sempat muncul. Iklan audio Spotify tidak bisa
+/// dihapus dari sini karena bercampur dengan lagu di saluran yang sama; slot iklannya disembunyikan.
+const ADCLEAN: &str = r#"(()=>{try{
+var h=location.hostname,yt=/(^|\.)youtube(-nocookie)?\.com$/.test(h),sp=/(^|\.)spotify\.com$/.test(h);
+if(yt){
+ var scrub=function(o){if(!o||typeof o!=="object")return o;delete o.adPlacements;delete o.adSlots;delete o.playerAds;delete o.adBreakHeartbeatParams;if(o.playerResponse)scrub(o.playerResponse);return o;};
+ var has=function(r){return r&&typeof r==="object"&&(r.adPlacements||r.adSlots||r.playerAds||r.playerResponse);};
+ try{var _y;Object.defineProperty(window,"ytInitialPlayerResponse",{configurable:true,get:function(){return _y;},set:function(v){try{scrub(v);}catch(e){}_y=v;}});}catch(e){}
+ try{var JP=JSON.parse;JSON.parse=function(){var r=JP.apply(this,arguments);try{if(has(r))scrub(r);}catch(e){}return r;};}catch(e){}
+ try{var RJ=Response.prototype.json;Response.prototype.json=function(){return RJ.apply(this,arguments).then(function(r){try{if(has(r))scrub(r);}catch(e){}return r;});};}catch(e){}
+}
+if(sp){
+ try{var AD=/\/(ads|ad-logic|gabo-receiver-service|slots)\b/i,F=window.fetch;window.fetch=function(u){try{var s=typeof u==="string"?u:(u&&u.url)||"";if(AD.test(s))return Promise.resolve(new Response("{}",{status:200,headers:{"content-type":"application/json"}}));}catch(e){}return F.apply(this,arguments);};}catch(e){}
+}
+var css='ins.adsbygoogle,.adsbygoogle,[data-ad-client],[data-ad-slot],[id^="google_ads_"],[id^="div-gpt-ad"],[id^="gpt-"],iframe[src*="googlesyndication"],iframe[src*="doubleclick"],iframe[src*="adservice"],iframe[src*="/ads/"],.ad-banner,.ad-container,.ad-wrapper,.ad-slot,.adslot,.advertisement,[class*="sponsored-"]{display:none!important}';
+if(yt)css+=' .video-ads,.ytp-ad-module,.ytp-ad-overlay-container,.ytp-ad-image-overlay,.ytp-ad-player-overlay,.ytp-ad-player-overlay-layout,ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-banner-promo-renderer,ytd-promoted-sparkles-web-renderer,ytd-display-ad-renderer,ytd-companion-slot-renderer,#masthead-ad,#player-ads,ytmusic-mealbar-promo-renderer,ytd-ad-inline-playback-meta-block{display:none!important}';
+if(sp)css+=' [data-testid="ad-slot-container"],[data-testid="hpto-container"],.ad-container,[aria-label="Advertisement"]{display:none!important}';
+var mount=function(){try{var root=document.head||document.documentElement;if(!root||document.getElementById("mad-ad-css"))return;var s=document.createElement("style");s.id="mad-ad-css";s.textContent=css;root.appendChild(s);}catch(e){}};
+mount();try{document.addEventListener("DOMContentLoaded",mount);}catch(e){}
+if(yt){
+ var skip=function(){try{mount();var p=document.querySelector(".html5-video-player"),v=document.querySelector("video");
+  if(p&&p.classList.contains("ad-showing")){if(v&&isFinite(v.duration)&&v.duration>0){try{v.currentTime=v.duration;v.muted=true;}catch(e){}}var b=document.querySelector(".ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-skip-button-container button");if(b)b.click();}
+  var o=document.querySelector(".ytp-ad-overlay-close-button,.ytp-ad-overlay-close-container button");if(o)o.click();}catch(e){}};
  setInterval(skip,250);
- try{new MutationObserver(skip).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}
-}else if(/(^|\.)spotify\.com$/.test(h)){
- const css=`[data-testid="ad-slot-container"],[data-testid="hpto-container"],.ad-container,[aria-label="Advertisement"]{display:none!important}`;
- const st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);
-}}catch(e){}})()"#;
+}else{setInterval(mount,1500);}
+}catch(e){}})()"#;
 
 const BRANDS_JS: &str = r#"(()=>{const d=navigator.userAgentData,P=self.NavigatorUAData&&NavigatorUAData.prototype;
 if(!d||!P||!d.brands.some(b=>/Edge/.test(b.brand)))return;

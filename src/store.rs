@@ -247,6 +247,20 @@ pub const BLOCKED: &[&str] = &[
     "mixpanel.com", "segment.io", "segment.com", "heapanalytics.com", "kissmetrics.com", "ads-twitter.com",
     "static.ads-twitter.com", "analytics.tiktok.com", "ads.tiktok.com", "pixel.spotify.com",
     "adeventtracker.spotify.com", "analytics.spotify.com", "ads.yahoo.com", "advertising.com",
+    // Bursa dan jaringan iklan tambahan (cakupan lebih luas, gaya Brave).
+    "2mdn.net", "indexww.com", "contextweb.com", "lijit.com", "sonobi.com", "spotxchange.com",
+    "spotx.tv", "adsafeprotected.com", "adsymptotic.com", "agkn.com", "rlcdn.com", "crwdcntrl.net",
+    "everesttech.net", "gumgum.com", "districtm.io", "sharethrough.com", "yieldlab.net",
+    "improvedigital.com", "onetag.com", "richaudience.com", "adyoulike.com", "connatix.com",
+    "vidazoo.com", "aniview.com", "primis.tech", "smaato.net", "inmobi.com", "applovin.com",
+    "vungle.com", "chartboost.com", "mopub.com", "tapad.com", "liadm.com", "id5-sync.com",
+    "pubnative.net", "adkernel.com", "smartclip.net", "adtelligent.com", "yieldmo.com",
+    // Pelacak / analitik tambahan.
+    "clarity.ms", "mc.yandex.ru", "matomo.cloud", "stats.wp.com", "quantcast.com",
+    "cxense.com", "permutive.com", "tynt.com", "parsely.com", "nr-data.net", "bugsnag.com",
+    // Popunder / iklan agresif.
+    "juicyads.com", "trafficjunky.com", "hilltopads.net", "clickadu.com", "a-mo.net",
+    "admaven.com", "mgid.net", "revcontent.net",
 ];
 
 /// Berkas logo situs yang disimpan (favicon), supaya bookmark tetap berlogo setelah dibuka ulang.
