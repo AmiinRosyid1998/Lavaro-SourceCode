@@ -27,6 +27,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[path = "dl.rs"]
 mod dl;
+#[path = "ext.rs"]
+mod ext;
 #[path = "intro.rs"]
 mod intro;
 #[path = "ui.rs"]
@@ -53,6 +55,8 @@ pub const WM_SCENE: u32 = WM_APP + 2;
 pub const WM_LOGIN: u32 = WM_APP + 3;
 /// Dikirim thread pembaruan saat ada kabar.
 pub const WM_UPDATE: u32 = WM_APP + 4;
+/// Dikirim thread ekstensi saat unduhannya selesai.
+pub const WM_EXT: u32 = WM_APP + 5;
 type Painted = (String, i32, i32, Vec<u32>);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -60,7 +64,26 @@ pub enum Cmd {
     NewTab, CloseTab, Reopen, NextTab, PrevTab, TabN(usize), FocusUrl, Reload, Back, Forward, Home,
     Star, History, Bookmarks, Downloads, Settings, Memory, Private, ToggleBar, Fullscreen, Print,
     ZoomIn, ZoomOut, ZoomReset, Quit, Burn, Unfull,
-    Pip, SideTabs,
+    Pip, SideTabs, Extensions, Reader,
+}
+
+pub enum ExtEv {
+    /// Pengguna setuju memasang ekstensi yang sudah disiapkan.
+    Install(String),
+    /// Mesin selesai memuatnya, atau menolaknya.
+    Added(String, windows::core::Result<bool>),
+    Remove(String),
+    Gone(String),
+    Open(String),
+    /// Sematkan / lepas ikon ekstensi dari toolbar.
+    Pin(String),
+    /// Nyalakan atau matikan ekstensi.
+    Switch(String),
+    /// Minta konfirmasi sebelum menghapus ekstensi.
+    Confirm(String),
+    /// Jendela kecilnya ditinggalkan.
+    Blur(isize),
+    Size(i32, i32),
 }
 
 pub enum Ev {
@@ -73,7 +96,7 @@ pub enum Ev {
     /// Selesai dimuat: berhasil atau tidak, dan kode galat mesin.
     Loaded(u64, bool, i32),
     Nav(u64, bool, bool),
-    Favicon(u64, Option<Image>),
+    Favicon(u64, Option<Image>, Vec<u8>),
     Audio(u64, bool),
     Download(u64, i32),
     PageFullscreen(u64, bool),
@@ -83,7 +106,15 @@ pub enum Ev {
     CloseOthers(u64),
     Duplicate(u64),
     Mute(u64),
+    Pin(u64),
+    Group(u64, u8),
+    GroupMenu(u64),
+    NewGroup(u64),
+    Recolor(u8, u8),
+    RenameGroup(u8),
+    Collapse(u8),
     DelBookmark(usize),
+    DelHistory(usize),
     Wallpaper(String),
     PickedImage(PathBuf),
     ClearHistory,
@@ -135,14 +166,23 @@ pub enum Ev {
     Pip(u64, bool, bool),
     /// Impor bookmark dari berkas browser lain.
     Import(PathBuf),
+    Ext(ExtEv),
+    ExtMsg,
 }
 
 pub enum Modal {
     MainMenu,
     TabMenu(u64, bool),
+    GroupMenu(u64),
     MarkMenu(usize),
     WallMenu,
     ImportMenu,
+    RowMenu(usize),
+    ExtMenu,
+    /// Menu klik-kanan satu ikon ekstensi di toolbar.
+    ExtOne(usize),
+    AskExt(String, crate::crx::Info),
+    AskExtGone(String),
     Meter,
     PickImage,
     Msg(String),
@@ -157,22 +197,23 @@ pub enum Modal {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Hit {
     Tab(u64), TabClose(u64), TabAudio(u64), NewTab, Back, Forward, Reload, Home, Star, Menu, Omni,
-    Mark(usize), Wall, Row(usize), RowDel(usize), ClearHistory,
-    Close, Max, Min, Meter, Burn, Shield, Nav(usize), Set(u8, u8),
-    Downloads, PickDns, Upgrade, NoNews, Dl(usize, u8), Intro(u8), Login, Logout,
+    Mark(usize), Wall, Row(usize), RowDel(usize), ClearHistory, AddMark,
+    Close, Max, Min, Meter, Burn, Shield, Nav(usize), Set(u8, u8), Group(u8),
+    Downloads, PickDns, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Intro(u8), Login, Logout,
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Page { Web, Home, History, Bookmarks, Settings, Memory, Downloads }
+enum Page { Web, Home, History, Bookmarks, Settings, Memory, Downloads, Extensions }
 
 impl Page {
-    const INTERNAL: [(Page, &'static str, &'static str); 6] = [
+    const INTERNAL: [(Page, &'static str, &'static str); 7] = [
         (Page::Home, "madify://home", "Tab baru"),
         (Page::History, "madify://history", "Riwayat"),
         (Page::Bookmarks, "madify://bookmarks", "Bookmark"),
         (Page::Settings, "madify://settings", "Pengaturan"),
         (Page::Memory, "madify://memory", "Pemakaian memori"),
         (Page::Downloads, "madify://downloads", "Unduhan"),
+        (Page::Extensions, "madify://extensions", "Ekstensi"),
     ];
     fn from_url(u: &str) -> Page {
         let u = u.trim_end_matches('/').to_ascii_lowercase();
@@ -214,11 +255,15 @@ struct Tab {
     pip: bool,
     /// Tab Bara: saat tab ini hangus.
     burn: Option<Instant>,
+    /// Tab disematkan: tampil ringkas di kiri dan tidak pernah ditidurkan.
+    pinned: bool,
+    /// Grup warna, 0 = tanpa grup, 1..=6 = warna.
+    group: u8,
 }
 
 impl Tab {
     fn can_sleep(&self) -> bool {
-        !self.shown && !self.audio && !self.pip && !self.loading && self.downloads == 0 && self.view.as_ref().is_some_and(|v| !v.suspended)
+        !self.shown && !self.pinned && !self.audio && !self.pip && !self.loading && self.downloads == 0 && self.view.as_ref().is_some_and(|v| !v.suspended)
     }
     fn address(&self) -> &str {
         match self.page.info() {
@@ -261,16 +306,16 @@ impl Fonts {
         let s = |v: i32| v * d / 96;
         Self {
             ui: Font::new(s(13), 400, false),
-            semi: Font::new(s(13), 600, false),
-            title: Font::new(s(18), 600, false),
-            hello: Font::new(s(42), 600, false),
+            semi: Font::new(s(13), 400, false),
+            title: Font::new(s(18), 400, false),
+            hello: Font::new(s(42), 300, false),
             big: Font::new(s(30), 400, true),
-            bold: Font::new(s(14), 600, false),
+            bold: Font::new(s(14), 400, false),
             small: Font::new(s(12), 400, false),
             icon: Font::new(s(14), 400, true),
-            clock: Font::new(s(92), 600, false),
+            clock: Font::new(s(96), 300, false),
             tiny: Font::new(s(10), 400, true),
-            head: Font::new(s(26), 600, false),
+            head: Font::new(s(26), 350, false),
         }
     }
 }
@@ -295,6 +340,10 @@ pub struct App {
     next_id: u64,
     closed: Vec<(String, String)>,
     icons: HashMap<String, Rc<Image>>,
+    /// Byte PNG favicon terbaru per host, untuk disimpan saat situs di-bookmark.
+    fav_bytes: HashMap<String, Vec<u8>>,
+    /// Daftar grup tab (indeks = id grup - 1).
+    groups: Vec<store::Group>,
     modals: Vec<Modal>,
     dpi: i32,
     fonts: Fonts,
@@ -325,6 +374,8 @@ pub struct App {
     /// Posisi sakelar 0..1: blokir iklan, bar bookmark, pulihkan tab, Kawah Hidup.
     tog: [f32; 6],
     side_scroll: i32,
+    /// Lebar tombol "Pasang di Madify" di kotak alamat.
+    offer_w: i32,
     /// Tab yang terakhir dipastikan terlihat di bar samping.
     side_seen: u64,
     place: Option<Place>,
@@ -353,6 +404,15 @@ pub struct App {
     fetching: bool,
     upd: Option<std::sync::mpsc::Receiver<update::Msg>>,
     asked: Option<Instant>,
+    exts: Vec<ext::Ext>,
+    ext_pop: Option<ext::ExtPop>,
+    /// Ekstensi yang sedang diunduh.
+    ext_busy: Option<String>,
+    /// Daftar ekstensi sudah dicocokkan dengan mesin yang sedang menyala.
+    ext_synced: bool,
+    ext_asked: Option<Instant>,
+    ext_tx: std::sync::mpsc::Sender<crate::crx::Msg>,
+    ext_rx: std::sync::mpsc::Receiver<crate::crx::Msg>,
 }
 
 pub fn post(ev: Ev) {
@@ -446,11 +506,12 @@ impl App {
         set.engine = set.engine.min(ENGINES.len() - 1);
         engine::ADBLOCK.set(set.adblock);
         let marks = load(&dir, "bookmark.json").unwrap_or_else(|| {
-            [("YouTube", "https://www.youtube.com/"), ("Google", "https://www.google.com/"), ("Wikipedia", "https://www.wikipedia.org/")]
+            [("Google", "https://www.google.com/"), ("YouTube", "https://www.youtube.com/"), ("Gmail", "https://mail.google.com/")]
                 .map(|(t, u)| Bookmark { url: u.into(), title: t.into() })
                 .to_vec()
         });
         let tog = [set.adblock, set.bookmark_bar, set.restore, set.live_wall, set.updates, set.side_tabs].map(|b| b as u8 as f32);
+        let (ext_tx, ext_rx) = std::sync::mpsc::channel();
         let mut app = Self {
             hwnd, edit, popup, private, set, marks,
             history: if private { vec![] } else { load(&dir, "riwayat.json").unwrap_or_default() },
@@ -466,6 +527,8 @@ impl App {
             next_id: 1,
             closed: vec![],
             icons: HashMap::new(),
+            fav_bytes: HashMap::new(),
+            groups: Vec::new(),
             modals: vec![],
             dpi: dpi as i32,
             fonts: Fonts::new(dpi as i32),
@@ -495,6 +558,7 @@ impl App {
             anim: HashMap::new(),
             tog,
             side_scroll: 0,
+            offer_w: 0,
             side_seen: 0,
             place: None,
             is_default: false,
@@ -517,9 +581,18 @@ impl App {
             fetching: false,
             upd: None,
             asked: None,
+            exts: vec![],
+            ext_pop: None,
+            ext_busy: None,
+            ext_synced: false,
+            ext_asked: None,
+            ext_tx,
+            ext_rx,
         };
         lang::set(app.set.lang);
         app.load_dls();
+        app.load_exts();
+        app.load_icons();
         app.load_account();
         app.mem = engine::memory_report(None);
         app.set_edit_font();
@@ -530,9 +603,12 @@ impl App {
     pub fn start(&mut self, url: Option<String>) {
         let sess = if self.private || !self.set.restore { None } else { load::<Session>(&self.dir, "sesi.json") };
         if let Some(s) = sess {
-            for t in s.tabs {
-                self.add_tab(&t.url, &t.title);
+            for t in &s.tabs {
+                let i = self.add_tab(&t.url, &t.title);
+                self.tabs[i].pinned = t.pinned;
+                self.tabs[i].group = t.group;
             }
+            self.groups = s.groups;
             self.active = s.active.min(self.tabs.len().saturating_sub(1));
         }
         if let Some(u) = url {
@@ -676,7 +752,7 @@ impl App {
             title: if internal { String::new() } else if title.is_empty() { host_of(url).into() } else { title.into() },
             icon: self.icons.get(host_of(url)).cloned(),
             view: None, creating: false, shown: false, err: None, loading: false, back: false, fwd: false,
-            audio: false, muted: false, downloads: 0, seen: Instant::now(), pip: false, burn: None,
+            audio: false, muted: false, downloads: 0, seen: Instant::now(), pip: false, burn: None, pinned: false, group: 0,
         });
         self.tabs.len() - 1
     }
@@ -685,6 +761,11 @@ impl App {
         let i = i.min(self.tabs.len() - 1);
         self.cur().seen = Instant::now();
         self.active = i;
+        if self.tabs[i].group != 0 {
+            if let Some(g) = self.groups.get_mut(self.tabs[i].group as usize - 1) {
+                g.collapsed = false;
+            }
+        }
         self.scroll = 0;
         self.typed = false;
         self.page_full = false;
@@ -751,6 +832,8 @@ impl App {
             t.loading = false;
             t.audio = false;
         }
+        self.ext_pop = None;
+        self.ext_synced = false;
         self.page_full = false;
         self.env = None;
         self.env_creating = true;
@@ -950,6 +1033,41 @@ impl App {
             Self::store(&self.dir, &mut self.save_warned, &mut self.modals, "bookmark.json", &self.marks);
         }
     }
+    /// Tata ulang tab: yang disematkan ke kiri, lalu dikelompokkan per warna grup, sisanya mengikuti.
+    /// Buang grup kosong dan beri nomor ulang id-nya sesuai urutan kemunculan.
+    fn regroup(&mut self) {
+        let mut map = [0u8; 256];
+        let mut newg: Vec<store::Group> = Vec::new();
+        for t in &self.tabs {
+            let g = t.group as usize;
+            if g != 0 && map[g] == 0 {
+                if let Some(info) = self.groups.get(g - 1) {
+                    newg.push(info.clone());
+                    map[g] = newg.len() as u8;
+                }
+            }
+        }
+        for t in &mut self.tabs {
+            if t.group != 0 {
+                t.group = map[t.group as usize];
+            }
+        }
+        self.groups = newg;
+    }
+
+    fn reorder(&mut self) {
+        self.regroup();
+        let aid = self.tabs[self.active].id;
+        let mut order: Vec<usize> = (0..self.tabs.len()).collect();
+        order.sort_by_key(|&i| (!self.tabs[i].pinned, self.tabs[i].group));
+        if order.iter().enumerate().all(|(n, &i)| n == i) {
+            return;
+        }
+        let mut old: Vec<Option<Tab>> = self.tabs.drain(..).map(Some).collect();
+        self.tabs = order.into_iter().map(|i| old[i].take().unwrap()).collect();
+        self.active = self.index(aid).unwrap_or(0);
+    }
+
     fn save_all(&mut self) {
         if self.private {
             return;
@@ -965,18 +1083,35 @@ impl App {
                 .tabs
                 .iter()
                 .filter(|t| t.burn.is_none())
-                .map(|t| Bookmark {
+                .map(|t| store::SavedTab {
                     url: t.page.info().map_or(t.url.clone(), |p| p.1.into()),
                     title: t.title.clone(),
+                    pinned: t.pinned,
+                    group: t.group,
                 })
                 .collect(),
             active: self.tabs[..self.active].iter().filter(|t| t.burn.is_none()).count(),
+            groups: self.groups.clone(),
         };
         let raw = serde_json::to_string(&s).unwrap_or_default();
         if raw != self.saved_session
             && Self::store(&self.dir, &mut self.save_warned, &mut self.modals, "sesi.json", &s)
         {
             self.saved_session = raw;
+        }
+    }
+
+    fn load_icons(&mut self) {
+        if self.private {
+            return;
+        }
+        let hosts: std::collections::HashSet<String> = self.marks.iter().map(|b| host_of(&b.url).to_string()).collect();
+        for h in hosts {
+            if !self.icons.contains_key(&h) {
+                if let Some(img) = Image::from_file(&store::icon_file(&self.dir, &h)) {
+                    self.icons.insert(h, Rc::new(img));
+                }
+            }
         }
     }
 
@@ -1014,6 +1149,8 @@ impl App {
             Ev::ViewReady(id, r) => self.view_ready(id, r),
             Ev::EngineDied => {
                 if self.env.take().is_some() {
+                    self.ext_pop = None;
+                    self.ext_synced = false;
                     for t in &mut self.tabs {
                         t.view = None;
                         t.creating = false;
@@ -1062,6 +1199,7 @@ impl App {
                     self.tabs[i].pip = false;
                 }
             }
+            Ev::Loaded(engine::POP_ID, ..) => self.ext_loaded(),
             Ev::Loaded(id, ok, code) => {
                 if let Some(i) = self.index(id) {
                     self.tabs[i].loading = false;
@@ -1077,14 +1215,25 @@ impl App {
                     self.tabs[i].fwd = f;
                 }
             }
-            Ev::Favicon(id, img) => {
+            Ev::Favicon(id, img, bytes) => {
                 if let Some(i) = self.index(id) {
+                    let host = host_of(&self.tabs[i].url).to_string();
                     let img = img.map(Rc::new);
                     if let Some(m) = &img {
                         if self.icons.len() > 200 {
                             self.icons.clear();
                         }
-                        self.icons.insert(host_of(&self.tabs[i].url).into(), m.clone());
+                        self.icons.insert(host.clone(), m.clone());
+                    }
+                    // Simpan logo situs agar bookmark tetap berlogo setelah Madify dibuka ulang.
+                    if !self.private && !bytes.is_empty() {
+                        if self.marks.iter().any(|b| host_of(&b.url) == host) {
+                            let _ = std::fs::write(store::icon_file(&self.dir, &host), &bytes);
+                        }
+                        if self.fav_bytes.len() > 60 {
+                            self.fav_bytes.clear();
+                        }
+                        self.fav_bytes.insert(host, bytes);
                     }
                     self.tabs[i].icon = img;
                 }
@@ -1111,6 +1260,7 @@ impl App {
                 let burn = self.index(id).and_then(|i| self.tabs[i].burn);
                 self.open_with(&u, burn);
             }
+            Ev::CloseTab(engine::POP_ID) => self.ext_pop = None,
             Ev::CloseTab(id) => {
                 if let Some(i) = self.index(id) {
                     self.close(i, false);
@@ -1146,10 +1296,74 @@ impl App {
                     }
                 }
             }
+            Ev::GroupMenu(id) => {
+                if self.index(id).is_some() {
+                    self.modals.push(Modal::GroupMenu(id));
+                }
+            }
+            Ev::Pin(id) => {
+                if let Some(i) = self.index(id) {
+                    self.tabs[i].pinned = !self.tabs[i].pinned;
+                    if self.tabs[i].pinned {
+                        self.tabs[i].group = 0;
+                    }
+                    self.reorder();
+                    self.save_all();
+                }
+            }
+            Ev::Group(id, g) => {
+                if let Some(i) = self.index(id) {
+                    self.tabs[i].group = if self.tabs[i].group == g { 0 } else { g };
+                    if self.tabs[i].group != 0 {
+                        self.tabs[i].pinned = false;
+                    }
+                    self.reorder();
+                    self.save_all();
+                }
+            }
+            Ev::NewGroup(id) => {
+                if let Some(i) = self.index(id) {
+                    let color = (self.groups.len() % 6) as u8 + 1;
+                    let name = trf("Grup {}", &[&(self.groups.len() + 1)]);
+                    self.groups.push(store::Group { color, name, collapsed: false });
+                    self.tabs[i].group = self.groups.len() as u8;
+                    self.tabs[i].pinned = false;
+                    self.reorder();
+                    self.save_all();
+                }
+            }
+            Ev::Recolor(g, c) => {
+                if let Some(info) = self.groups.get_mut(g as usize - 1) {
+                    info.color = c;
+                    self.save_all();
+                }
+            }
+            Ev::Collapse(g) => {
+                let collapsing = self.groups.get(g as usize - 1).is_some_and(|i| !i.collapsed);
+                if collapsing && self.tabs[self.active].group == g {
+                    match (0..self.tabs.len()).find(|&j| self.tabs[j].group != g) {
+                        Some(j) => self.activate(j),
+                        None => return,
+                    }
+                }
+                if let Some(info) = self.groups.get_mut(g as usize - 1) {
+                    info.collapsed = collapsing;
+                    self.save_all();
+                }
+            }
+            Ev::RenameGroup(g) => self.open_rename(g),
             Ev::DelBookmark(i) => {
                 if i < self.marks.len() {
                     self.marks.remove(i);
                     self.save_marks();
+                }
+            }
+            Ev::DelHistory(i) => {
+                let n = self.history.len();
+                if i < n {
+                    self.history.remove(n - 1 - i);
+                    self.history_dirty = true;
+                    self.save_all();
                 }
             }
             Ev::Wallpaper(w) => {
@@ -1207,6 +1421,7 @@ impl App {
             Ev::Save => self.save_all(),
             Ev::Tick => {
                 self.ask_update();
+                self.refresh_exts();
                 paint = self.tick();
             }
             Ev::Update => self.update_msg(),
@@ -1230,6 +1445,8 @@ impl App {
                 }
             }
             Ev::Import(f) => self.import(&f),
+            Ev::Ext(e) => self.ext_event(e),
+            Ev::ExtMsg => self.ext_msg(),
             Ev::Wheel(d) if self.over_side() => self.side_scroll -= d * self.s(74) / 120,
             Ev::Wheel(d) => self.scroll = (self.scroll - d * self.s(90) / 120).clamp(0, self.scroll_max),
             Ev::UrlTyped => {
@@ -1421,6 +1638,7 @@ impl App {
     fn view_ready(&mut self, id: u64, r: windows::core::Result<ICoreWebView2Controller>) {
         let i = self.index(id);
         let ctl = match r {
+            Ok(c) if id == engine::POP_ID => return self.ext_view(c),
             Ok(c) => c,
             Err(e) => {
                 if let Some(i) = i {
@@ -1439,10 +1657,19 @@ impl App {
                 v.show(false);
                 let t = &mut self.tabs[i];
                 v.mute(t.muted);
-                v.go(&t.url);
-                t.view = Some(v);
+                let normal = t.burn.is_none();
+                let url = t.url.clone();
                 t.creating = false;
                 t.shown = false;
+                t.view = Some(v);
+                // Ekstensi disiapkan sebelum halaman pertama dimuat.
+                if normal && !std::mem::replace(&mut self.ext_synced, true) {
+                    self.sync_exts();
+                }
+                let t = &mut self.tabs[i];
+                if let Some(v) = &t.view {
+                    v.go(&url);
+                }
                 if i == self.active && t.page == Page::Web && unsafe { GetFocus() } != self.edit {
                     self.focus_content();
                 }
@@ -1538,7 +1765,12 @@ impl App {
                         Some(i) => {
                             self.marks.remove(i);
                         }
-                        None => self.marks.push(b),
+                        None => {
+                            if let Some(bytes) = self.fav_bytes.get(host_of(&b.url)) {
+                                let _ = std::fs::write(store::icon_file(&self.dir, host_of(&b.url)), bytes);
+                            }
+                            self.marks.push(b);
+                        }
                     }
                     self.save_marks();
                 }
@@ -1548,15 +1780,18 @@ impl App {
             Cmd::Settings => self.open_page(Page::Settings),
             Cmd::Memory => self.open_page(Page::Memory),
             Cmd::Downloads => self.open_page(Page::Downloads),
+            Cmd::Extensions => self.open_page(Page::Extensions),
             Cmd::SideTabs => {
                 self.set.side_tabs = !self.set.side_tabs;
                 self.save_settings();
             }
-            Cmd::Pip | Cmd::Print | Cmd::ZoomIn | Cmd::ZoomOut | Cmd::ZoomReset => {
+            Cmd::Pip | Cmd::Reader | Cmd::Print | Cmd::ZoomIn | Cmd::ZoomOut | Cmd::ZoomReset => {
+                let dark = self.dark;
                 let t = self.cur();
                 match (t.page, &t.view) {
                     (Page::Web, Some(v)) => match c {
                         Cmd::Pip => v.pip(t.id),
+                        Cmd::Reader => v.reader(dark),
                         Cmd::Print => v.print(),
                         Cmd::ZoomIn => v.zoom(0.1),
                         Cmd::ZoomOut => v.zoom(-0.1),
@@ -1742,7 +1977,7 @@ impl App {
         }
         let o = self.omni_rect(r.right);
         let h = self.s(19);
-        let (x, w) = (o.left + self.s(34), o.right - o.left - self.s(72));
+        let (x, w) = (o.left + self.s(34), o.right - o.left - self.s(72) - self.offer_w);
         unsafe {
             let _ = SetWindowPos(self.edit, None, x, o.top + (o.bottom - o.top - h) / 2, w.max(0), h, SWP_NOZORDER | SWP_NOACTIVATE);
             let want = !self.bar_hidden();
@@ -1863,6 +2098,8 @@ impl App {
                 self.modals.push(Modal::TabMenu(id, m));
             }
             (2, Some(Hit::Mark(i))) => self.modals.push(Modal::MarkMenu(i)),
+            (2, Some(Hit::Row(i) | Hit::RowDel(i))) => self.modals.push(Modal::RowMenu(i)),
+            (2, Some(Hit::Ext(i, ext::OPEN))) => self.modals.push(Modal::ExtOne(i)),
             _ => {}
         }
         if button == 0 {
@@ -1894,6 +2131,8 @@ impl App {
             Hit::Menu => self.modals.push(Modal::MainMenu),
             Hit::Wall => self.modals.push(Modal::WallMenu),
             Hit::ClearHistory => self.modals.push(Modal::ConfirmClearHistory),
+            Hit::AddMark => self.open_add_mark(),
+            Hit::Group(g) => self.handle(Ev::Collapse(g)),
             Hit::Close => self.command(Cmd::Quit),
             Hit::Max if self.user_full => self.set_full(false),
             Hit::Max | Hit::Min => unsafe {
@@ -1917,6 +2156,7 @@ impl App {
             Hit::NoNews => self.news = None,
             Hit::PickDns => self.handle(Ev::Section(7)),
             Hit::Dl(i, what) => self.dl_act(i, what),
+            Hit::Ext(i, what) => self.ext_act(i, what),
             Hit::Intro(how) => self.intro_go(how),
             Hit::Login => self.login(),
             Hit::Logout => {
@@ -2017,6 +2257,13 @@ fn date(t: &SYSTEMTIME, short: bool) -> String {
         }
     };
     String::from_utf16_lossy(&b[..(n - 1).max(0) as usize])
+}
+
+/// Teks sebuah kontrol jendela.
+fn win_text(h: HWND) -> String {
+    let mut buf = [0u16; 2048];
+    let n = unsafe { GetWindowTextW(h, &mut buf) } as usize;
+    String::from_utf16_lossy(&buf[..n])
 }
 
 fn when(unix: u64) -> String {

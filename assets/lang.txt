@@ -302,3 +302,56 @@ Bookmark di browser itu tidak bisa dibaca.|The bookmarks in that browser could n
 {} bookmark ditambahkan. Yang sudah ada tidak digandakan.|{} bookmarks added. Ones you already had were skipped.|{} marcadores añadidos. Se omitieron los que ya tenías.|已添加 {} 个书签，已有的书签已跳过。
 Video di jendela kecil|Picture-in-picture|Imagen en imagen|画中画
 Tidak ada video yang bisa dipindah di halaman ini. Putar videonya dulu, lalu coba lagi.|No video on this page can be moved. Play the video first, then try again.|Ningún vídeo de esta página se puede mover. Reprodúcelo primero e inténtalo de nuevo.|此页面没有可移动的视频。请先播放视频，然后重试。
+Ekstensi|Extensions|Extensiones|扩展程序
+{} terpasang|{} installed|{} instaladas|已安装 {} 个
+Terpasang|Installed|Instalada|已安装
+Pasang di Madify|Add to Madify|Añadir a Madify|添加到 Madify
+Pasang|Install|Instalar|安装
+Pasang {}?|Install {}?|¿Instalar {}?|安装 {}？
+Ekstensi ini bisa:|This extension can:|Esta extensión puede:|此扩展程序可以：
+Ekstensi ini tidak meminta izin khusus.|This extension asks for no special permissions.|Esta extensión no pide permisos especiales.|此扩展程序不需要特殊权限。
+Membaca dan mengubah isi semua situs yang kamu buka|Read and change content on every site you open|Leer y cambiar el contenido de todos los sitios que abras|读取和更改你打开的所有网站的内容
+Membaca dan mengubah isi {}|Read and change content on {}|Leer y cambiar el contenido de {}|读取和更改 {} 的内容
+Melihat alamat yang kamu kunjungi|See the addresses you visit|Ver las direcciones que visitas|查看你访问的网址
+Mengatur unduhan|Manage downloads|Gestionar las descargas|管理下载内容
+Membaca papan klip|Read the clipboard|Leer el portapapeles|读取剪贴板
+Mengendalikan koneksi atau halaman|Control your connection or pages|Controlar la conexión o las páginas|控制你的连接或页面
+Berbicara dengan aplikasi lain di komputer ini|Talk to other apps on this computer|Comunicarse con otras aplicaciones de este equipo|与此电脑上的其他应用通信
+Mengatur ekstensi lain|Manage other extensions|Gestionar otras extensiones|管理其他扩展程序
+Paket ekstensinya rusak.|The extension package is damaged.|El paquete de la extensión está dañado.|扩展程序包已损坏。
+Ini tema atau aplikasi Chrome, bukan ekstensi.|This is a Chrome theme or app, not an extension.|Esto es un tema o una aplicación de Chrome, no una extensión.|这是 Chrome 主题或应用，不是扩展程序。
+Ekstensi ini memakai format lama (Manifest V2) yang sudah tidak didukung mesin Chromium.|This extension uses the old Manifest V2 format, which the Chromium engine no longer supports.|Esta extensión usa el formato antiguo Manifest V2, que el motor Chromium ya no admite.|此扩展程序使用旧的 Manifest V2 格式，Chromium 引擎已不再支持。
+Chrome Web Store tidak menyediakan ekstensi ini untuk Madify.|Chrome Web Store does not offer this extension to Madify.|Chrome Web Store no ofrece esta extensión para Madify.|Chrome 应用商店未向 Madify 提供此扩展程序。
+Ekstensi tidak bisa dipasang.|The extension could not be installed.|No se pudo instalar la extensión.|无法安装扩展程序。
+{} sudah terpasang. Muat ulang halaman yang sudah terbuka supaya ikut berjalan di sana.|{} is installed. Reload pages that are already open to use it there.|{} está instalada. Recarga las páginas abiertas para usarla en ellas.|{} 已安装。重新加载已打开的页面即可使用。
+Hapus {}? Pengaturan ekstensi ini ikut terhapus.|Remove {}? Its settings will be deleted too.|¿Eliminar {}? También se borrará su configuración.|删除 {}？其设置也会一并删除。
+Kelola ekstensi|Manage extensions|Gestionar extensiones|管理扩展程序
+Ekstensi tidak berjalan di jendela privat.|Extensions do not run in private windows.|Las extensiones no funcionan en ventanas privadas.|扩展程序不会在隐私窗口中运行。
+Belum ada ekstensi. Buka Chrome Web Store, pilih satu, lalu klik Pasang di Madify.|No extensions yet. Open Chrome Web Store, pick one, then click Add to Madify.|Aún no hay extensiones. Abre Chrome Web Store, elige una y haz clic en Añadir a Madify.|还没有扩展程序。打开 Chrome 应用商店，选择一个，然后点击“添加到 Madify”。
+Tambah|Add|Añadir|添加
+Tambah bookmark|Add bookmark|Añadir marcador|添加书签
+Nama|Name|Nombre|名称
+Alamat|Address|Dirección|网址
+Simpan|Save|Guardar|保存
+Hapus dari riwayat|Remove from history|Eliminar del historial|从历史记录中删除
+Mode Baca|Reader mode|Modo lectura|阅读模式
+Sematkan tab|Pin tab|Fijar pestaña|固定标签页
+Matikan|Turn off|Apagar|关闭
+Sematkan ke toolbar|Pin to toolbar|Fijar en la barra|固定到工具栏
+Lepas dari toolbar|Unpin from toolbar|Quitar de la barra|从工具栏取消固定
+Lepas sematan|Unpin tab|Dejar de fijar|取消固定
+Grup warna|Color group|Grupo de color|颜色分组
+Tanpa grup|No group|Sin grupo|无分组
+Merah|Red|Rojo|红色
+Oranye|Orange|Naranja|橙色
+Kuning|Yellow|Amarillo|黄色
+Hijau|Green|Verde|绿色
+Biru|Blue|Azul|蓝色
+Ungu|Purple|Morado|紫色
+Grup {}|Group {}|Grupo {}|组 {}
+Grup baru|New group|Grupo nuevo|新建分组
+Ganti nama grup|Rename group|Renombrar grupo|重命名分组
+Lipat grup|Collapse group|Contraer grupo|折叠分组
+Buka grup|Expand group|Expandir grupo|展开分组
+Keluarkan dari grup|Remove from group|Quitar del grupo|移出分组
+Nama grup|Group name|Nombre del grupo|分组名称

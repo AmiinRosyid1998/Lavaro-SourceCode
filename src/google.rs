@@ -108,6 +108,10 @@ impl Drop for H {
 }
 
 pub fn http(method: &str, url: &str, headers: &str, body: &[u8]) -> Result<Vec<u8>, String> {
+    http_max(method, url, headers, body, 20_000_000)
+}
+
+pub fn http_max(method: &str, url: &str, headers: &str, body: &[u8], max: usize) -> Result<Vec<u8>, String> {
     let (scheme, rest) = url.split_once("://").ok_or("alamat")?;
     let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
     let tls = scheme == "https";
@@ -147,7 +151,7 @@ pub fn http(method: &str, url: &str, headers: &str, body: &[u8]) -> Result<Vec<u
                 break;
             }
             out.extend_from_slice(&buf[..got as usize]);
-            if out.len() > 20_000_000 {
+            if out.len() > max {
                 return Err("jawaban terlalu besar".into());
             }
         }

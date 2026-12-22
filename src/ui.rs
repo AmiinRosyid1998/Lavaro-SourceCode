@@ -85,6 +85,10 @@ enum Kind {
     Menu(Vec<Item>),
     /// Teks, label tombol utama, aksi, dan apakah ada tombol Batal.
     Ask(String, &'static str, Option<Ev>, bool),
+    /// Dialog tambah bookmark manual, dengan dua kotak isian.
+    AddMark { title: HWND, url: HWND },
+    /// Dialog ganti nama grup tab, dengan satu kotak isian.
+    Rename { edit: HWND, group: u8 },
 }
 
 pub struct Pop {
@@ -177,7 +181,7 @@ impl App {
     pub(super) fn omni_rect(&self, w: i32) -> RECT {
         let x = self.s(166);
         let w = self.bar_w(w);
-        rect(x, self.s(47) - self.lift(), (w - x - self.s(162) - self.dl_pill_w(w)).max(self.s(60)), self.s(34))
+        rect(x, self.s(47) - self.lift(), (w - x - self.s(162) - self.dl_pill_w(w) - self.ext_w()).max(self.s(60)), self.s(34))
     }
 
     pub(super) fn button(&mut self, c: &Canvas, r: RECT, glyph: &str, h: Hit, enabled: bool, color: Option<u32>) {
@@ -192,6 +196,29 @@ impl App {
         }
         let fg = if enabled { lerp(color.unwrap_or(k.text), self.ac(), self.glow(h) * 0.55) } else { lerp(k.bar, k.dim, 0.45) };
         c.text(glyph, &r, &self.fonts.icon, fg, CENTER);
+    }
+
+    /// Ikon satu ekstensi tersemat di toolbar: latar saat disorot, lalu ikon aslinya.
+    pub(super) fn paint_ext_pin(&mut self, c: &Canvas, r: RECT, i: usize, on: bool) {
+        let k = self.col();
+        let hit = Hit::Ext(i, super::ext::OPEN);
+        let g = self.glow(hit);
+        if g > 0.0 {
+            let press = if self.pressed == Some(hit) { self.s(2) } else { 0 };
+            c.round(&inset(&r, press), self.s(11), ((g * 255.0) as u32) << 24 | k.hover);
+        }
+        self.hits.push((r, hit));
+        let cy = (r.top + r.bottom) / 2;
+        let d = self.s(20);
+        let ir = rect(r.left + (r.right - r.left - d) / 2, cy - d / 2, d, d);
+        match self.ext_icon(i) {
+            Some(m) => c.image_round(m, &ir, self.s(5)),
+            None => c.text("\u{EA86}", &r, &self.fonts.icon, if on { k.text } else { k.dim }, CENTER),
+        }
+        // Ekstensi yang dimatikan tampil redup.
+        if !on {
+            c.round(&ir, self.s(5), 0x9e << 24 | (k.bar & 0xffffff));
+        }
     }
 
     /// Tombol pil. `main` memakai gradasi aksen.
@@ -338,6 +365,7 @@ impl App {
                 Page::Home => self.paint_home(buf),
                 Page::Settings => self.paint_settings(buf),
                 Page::Downloads => self.paint_downloads(buf),
+                Page::Extensions => self.paint_exts(buf),
                 Page::Web if self.tabs[self.active].err.is_some() => {
                     let (t, u) = self.tabs[self.active].err.unwrap_or_default();
                     self.paint_error(&Canvas::new(buf.dc), t, u);
@@ -418,13 +446,44 @@ impl App {
         }
 
         if !self.set.side_tabs {
-            let n = self.tabs.len() as i32;
-            self.tab_w = ((w - s(10 + 44 + 138 + 24)) / n).clamp(1, s(224));
-            let tw = self.tab_w;
+            let avail = w - s(10 + 44 + 138 + 24);
+            let pin_w = s(44);
+            enum Slot { Head(u8), Tab(usize) }
+            let mut slots: Vec<Slot> = Vec::new();
+            let (mut headw, mut vis, mut prev) = (0, 0, 0u8);
             for i in 0..self.tabs.len() {
-                self.paint_tab(&c, i, rect(s(10) + i as i32 * tw, s(6), (tw - s(4)).max(1), s(33)), tw, 0);
+                let g = self.tabs[i].group;
+                if g != 0 && g != prev {
+                    headw += self.head_w(&c, g);
+                    slots.push(Slot::Head(g));
+                }
+                prev = g;
+                if g != 0 && self.groups.get(g as usize - 1).is_some_and(|gr| gr.collapsed) {
+                    continue;
+                }
+                if !self.tabs[i].pinned {
+                    vis += 1;
+                }
+                slots.push(Slot::Tab(i));
             }
-            self.button(&c, rect(s(12) + n * tw, s(7), s(32), s(31)), "\u{E710}", Hit::NewTab, true, None);
+            let pins = slots.iter().filter(|sl| matches!(sl, Slot::Tab(i) if self.tabs[*i].pinned)).count() as i32;
+            self.tab_w = ((avail - pins * pin_w - headw) / vis.max(1)).clamp(1, s(224));
+            let mut x = s(10);
+            for sl in &slots {
+                match *sl {
+                    Slot::Head(g) => {
+                        let hw = self.head_w(&c, g);
+                        self.paint_group_head(&c, g, rect(x, s(6), hw - s(4), s(33)), 0);
+                        x += hw;
+                    }
+                    Slot::Tab(i) => {
+                        let tw = if self.tabs[i].pinned { pin_w } else { self.tab_w };
+                        self.paint_tab(&c, i, rect(x, s(6), (tw - s(4)).max(1), s(33)), tw, 0);
+                        x += tw;
+                    }
+                }
+            }
+            self.button(&c, rect(x + s(2), s(7), s(32), s(31)), "\u{E710}", Hit::NewTab, true, None);
         }
 
         let t = &self.tabs[self.active];
@@ -464,8 +523,37 @@ impl App {
             self.button(&c, rect(o.right - s(34), o.top + s(3), s(28), s(28)), g, Hit::Star, true, Some(col));
         }
 
+        self.offer_w = 0;
+        if let Some(label) = self.ext_offer() {
+            let bw = c.text_width(tr(label), &self.fonts.semi) + s(28);
+            // Di jendela sempit alamatnya lebih penting daripada tombolnya.
+            if o.right - o.left > bw + s(140) {
+                let r = rect(o.right - s(38) - bw, o.top + s(4), bw, s(26));
+                let hit = Hit::Ext(0, super::ext::INSTALL);
+                let main = label != "Terpasang";
+                if main {
+                    c.round2(&inset(&r, -(s(2) as f32 * self.glow(hit)) as i32), s(14), ga, gb);
+                } else {
+                    c.round(&r, s(13), op(k.hover));
+                }
+                c.text(tr(label), &r, &self.fonts.semi, if main { 0xffffff } else { k.text }, CENTER);
+                self.hits.push((r, hit));
+                self.offer_w = bw + s(8);
+            }
+        }
+
         // Meter Api: isi pil mengikuti pemakaian memori
         let pw = self.dl_pill_w(w);
+        if self.ext_w() > 0 {
+            let px = w - s(152) - pw - s(40);
+            let bar = self.ext_bar();
+            let n = bar.len() as i32;
+            for (idx, (i, on)) in bar.into_iter().enumerate() {
+                let bx = px - (n - idx as i32) * s(34);
+                self.paint_ext_pin(&c, rect(bx, y, s(34), s(34)), i, on);
+            }
+            self.button(&c, rect(px, y, s(34), s(34)), "\u{EA86}", Hit::Ext(0, super::ext::PUZZLE), true, None);
+        }
         if pw > 0 {
             self.paint_dl_pill(&c, rect(w - s(152) - pw, y + s(1), pw - s(8), s(32)));
         }
@@ -521,6 +609,37 @@ impl App {
         }
     }
 
+    fn group_label(&self, g: u8) -> String {
+        match self.groups.get(g as usize - 1) {
+            Some(info) if info.collapsed => {
+                let n = self.tabs.iter().filter(|t| t.group == g).count();
+                format!("{} {}", info.name, n)
+            }
+            Some(info) => info.name.clone(),
+            None => String::new(),
+        }
+    }
+
+    fn head_w(&self, c: &Canvas, g: u8) -> i32 {
+        self.s(34) + c.text_width(&self.group_label(g), &self.fonts.ui)
+    }
+
+    /// Kepala grup di bar tab: titik warna + nama, klik untuk lipat/buka.
+    fn paint_group_head(&mut self, c: &Canvas, g: u8, r: RECT, dy: i32) {
+        let dpi = self.dpi;
+        let s = move |v: i32| v * dpi / 96;
+        let k = self.col();
+        let Some(col) = self.groups.get(g as usize - 1).map(|g| Self::GROUP_COLS[(g.color as usize - 1) % 6]) else { return };
+        let label = self.group_label(g);
+        c.round(&r, s(9), 0x3300_0000 | (col & 0xff_ffff));
+        c.round(&rect(r.left + s(9), r.top + s(12), s(9), s(9)), s(4), 0xff00_0000 | col);
+        c.text(&label, &RECT { left: r.left + s(24), top: r.top, right: r.right - s(6), bottom: r.bottom }, &self.fonts.ui, k.text, LEFT);
+        self.hits.push((RECT { top: r.top + dy, bottom: r.bottom + dy, ..r }, Hit::Group(g)));
+    }
+
+    /// Warna strip untuk grup tab 1..=6.
+    const GROUP_COLS: [u32; 6] = [0x00e0_263c, 0x00ff_8a2a, 0x00f2_c230, 0x003e_c46d, 0x003a_88ff, 0x009b_6bff];
+
     /// Satu tab di `r`. `tw` = lebar jatahnya; `dy` = jarak kanvas dari atas jendela (nol untuk bar tab atas).
     fn paint_tab(&mut self, c: &Canvas, i: usize, r: RECT, tw: i32, dy: i32) {
         let k = self.col();
@@ -553,6 +672,12 @@ impl App {
             let (m, half) = ((r.left + r.right) / 2, s(13).min(tw / 4));
             c.round2(&rect(m - half, r.bottom - s(3), half * 2, s(3)), s(2), ga, gb);
         }
+        if t.group != 0 {
+            if let Some(col) = self.groups.get(t.group as usize - 1).map(|g| g.color) {
+                let gc = 0xff00_0000 | Self::GROUP_COLS[(col as usize - 1) % 6];
+                c.round(&rect(r.left + s(7), r.top + s(2), (r.right - r.left - s(14)).max(s(4)), s(3)), s(2), gc);
+            }
+        }
         self.hits.push((down(r), Hit::Tab(id)));
         let mut x = r.left + s(11);
         let mut right = r.right - s(6);
@@ -572,6 +697,7 @@ impl App {
                     Page::Settings => "\u{E713}",
                     Page::Memory => "\u{E950}",
                     Page::Downloads => "\u{E896}",
+                    Page::Extensions => "\u{EA86}",
                     _ => "",
                 };
                 if g.is_empty() {
@@ -618,26 +744,44 @@ impl App {
         let base = if self.private { lerp(k.bar, 0x4a2a86, 0.45) } else { k.bar };
         c.fill(&rect(0, 0, buf.w, buf.h), base);
         let (w, step, top) = (buf.w - s(16), s(37), s(46));
-        let n = self.tabs.len() as i32;
+        enum Slot { Head(u8), Tab(usize) }
+        let mut slots: Vec<Slot> = Vec::new();
+        let mut prev = 0u8;
+        for i in 0..self.tabs.len() {
+            let g = self.tabs[i].group;
+            if g != 0 && g != prev {
+                slots.push(Slot::Head(g));
+            }
+            prev = g;
+            if g != 0 && self.groups.get(g as usize - 1).is_some_and(|gr| gr.collapsed) {
+                continue;
+            }
+            slots.push(Slot::Tab(i));
+        }
+        let n = slots.len() as i32;
+        let act = slots.iter().position(|sl| matches!(sl, Slot::Tab(i) if *i == self.active)).unwrap_or(0) as i32;
         let view = (buf.h - top - s(6)).max(step);
         let id = self.tabs[self.active].id;
         if id != self.side_seen {
             self.side_seen = id;
-            let y = self.active as i32 * step;
+            let y = act * step;
             self.side_scroll = self.side_scroll.min(y).max(y + step - view);
         }
         self.side_scroll = self.side_scroll.clamp(0, (n * step - view).max(0));
-        for i in 0..self.tabs.len() {
-            let y = top + i as i32 * step - self.side_scroll;
+        for (si, sl) in slots.iter().enumerate() {
+            let y = top + si as i32 * step - self.side_scroll;
             if y + step > top && y < buf.h {
-                self.paint_tab(&c, i, rect(s(8), y, w, s(33)), w + s(4), dy);
+                match *sl {
+                    Slot::Head(g) => self.paint_group_head(&c, g, rect(s(8), y, w, s(33)), dy),
+                    Slot::Tab(i) => self.paint_tab(&c, i, rect(s(8), y, w, s(33)), w + s(4), dy),
+                }
             }
         }
         // Kepala digambar terakhir supaya tab yang tergulir tidak menembusnya.
         c.fill(&rect(0, 0, buf.w, top), base);
         let r = rect(s(8), s(6), w, s(33));
         let real = RECT { top: r.top + dy, bottom: r.bottom + dy, ..r };
-        self.hits.iter_mut().filter(|(_, h)| matches!(h, Hit::Tab(_) | Hit::TabClose(_) | Hit::TabAudio(_))).for_each(|(r, _)| r.top = r.top.max(dy + top));
+        self.hits.iter_mut().filter(|(_, h)| matches!(h, Hit::Tab(_) | Hit::TabClose(_) | Hit::TabAudio(_) | Hit::Group(_))).for_each(|(r, _)| r.top = r.top.max(dy + top));
         let g = self.glow(Hit::NewTab);
         c.round(&r, s(11), op(lerp(lerp(k.field, base, 0.35), k.hover, g)));
         let wide = w > s(100);
@@ -708,9 +852,8 @@ impl App {
         let (ga, gb) = self.grad();
         // Teks dengan bayangan supaya terbaca di atas wallpaper apa pun.
         let shadow = |t: &str, r: RECT, f: &Font| {
-            for d in [s(2), s(1)] {
-                c.text(t, &RECT { top: r.top + d, bottom: r.bottom + d, ..r }, f, 0x140a18, CENTER);
-            }
+            let d = s(1);
+            c.text(t, &RECT { top: r.top + d, bottom: r.bottom + d, ..r }, f, 0x140a18, CENTER);
             c.text(t, &r, f, 0xffffff, CENTER);
         };
         let t = unsafe { GetLocalTime() };
@@ -1399,6 +1542,9 @@ impl App {
         if page == Page::History && n > 0 {
             let bw = c.text_width(tr("Hapus semua"), &self.fonts.semi) + s(62);
             self.pill(&c, rect(hero.right - s(168) - bw, y0 + s(33), bw, s(38)), "\u{E74D}", "Hapus semua", Hit::ClearHistory, false);
+        } else if page == Page::Bookmarks {
+            let bw = c.text_width(tr("Tambah"), &self.fonts.semi) + s(62);
+            self.pill(&c, rect(hero.right - s(28) - bw, y0 + s(33), bw, s(38)), "\u{E710}", "Tambah", Hit::AddMark, true);
         }
         let y1 = y0 + s(120);
         if n == 0 {
@@ -1513,8 +1659,10 @@ impl App {
                         cmd("\u{E81C}", "Riwayat", "Ctrl+H", Cmd::History),
                         cmd("\u{E734}", "Bookmark", "Ctrl+Shift+O", Cmd::Bookmarks),
                         cmd("\u{E896}", "Unduhan", "Ctrl+J", Cmd::Downloads),
+                        cmd("\u{EA86}", "Ekstensi", "", Cmd::Extensions),
                         cmd("\u{E7A7}", "Buka lagi tab tertutup", "Ctrl+Shift+T", Cmd::Reopen),
                         cmd("\u{E8A7}", "Video di jendela kecil", "Alt+P", Cmd::Pip),
+                        cmd("\u{E736}", "Mode Baca", "", Cmd::Reader),
                         cmd("\u{E749}", "Cetak", "Ctrl+P", Cmd::Print),
                         sep(),
                         cmd("\u{E950}", "Pemakaian memori", "", Cmd::Memory),
@@ -1546,10 +1694,35 @@ impl App {
                     }
                     let side = if self.set.side_tabs { "Tab mendatar" } else { "Tab vertikal" };
                     v.push(cmd("\u{E8FD}", side, "", Cmd::SideTabs));
+                    let pinned = self.index(id).is_some_and(|i| self.tabs[i].pinned);
+                    v.push(item(if pinned { "\u{E77A}" } else { "\u{E718}" }, if pinned { "Lepas sematan" } else { "Sematkan tab" }, "", Some(Ev::Pin(id))));
+                    v.push(item("\u{E790}", "Grup warna", "", Some(Ev::GroupMenu(id))));
                     v.push(sep());
                     v.push(item("\u{E711}", "Tutup tab", "Ctrl+W", Some(Ev::CloseTab(id))));
                     v.push(item("\u{E8BB}", "Tutup tab lainnya", "", Some(Ev::CloseOthers(id))));
                     self.open_menu(v, 260, 3, None);
+                }
+                Modal::GroupMenu(id) => {
+                    let cur = self.index(id).map_or(0, |i| self.tabs[i].group);
+                    let mut v = vec![item("\u{E710}", "Grup baru", "", Some(Ev::NewGroup(id)))];
+                    for (gi, grp) in self.groups.iter().enumerate() {
+                        let gid = gi as u8 + 1;
+                        v.push(Item { look: Look::Row, glyph: "\u{EA3B}", text: grp.name.clone(), key: "", on: cur == gid, ev: Some(Ev::Group(id, gid)) });
+                    }
+                    if cur != 0 {
+                        let collapsed = self.groups.get(cur as usize - 1).is_some_and(|g| g.collapsed);
+                        let color = self.groups.get(cur as usize - 1).map_or(0, |g| g.color);
+                        v.push(sep());
+                        v.push(item("\u{E8AC}", "Ganti nama grup", "", Some(Ev::RenameGroup(cur))));
+                        v.push(item(if collapsed { "\u{E710}" } else { "\u{E738}" }, if collapsed { "Buka grup" } else { "Lipat grup" }, "", Some(Ev::Collapse(cur))));
+                        for (n, name) in ["Merah", "Oranye", "Kuning", "Hijau", "Biru", "Ungu"].iter().enumerate() {
+                            let c = n as u8 + 1;
+                            v.push(Item { look: Look::Row, glyph: "\u{EA3B}", text: tr(name).to_string(), key: "", on: color == c, ev: Some(Ev::Recolor(cur, c)) });
+                        }
+                        v.push(sep());
+                        v.push(item("\u{E711}", "Keluarkan dari grup", "", Some(Ev::Group(id, 0))));
+                    }
+                    self.open_menu(v, 240, 3, None);
                 }
                 Modal::MarkMenu(i) => {
                     let Some(b) = self.marks.get(i) else { continue };
@@ -1582,6 +1755,60 @@ impl App {
                     } else {
                         self.open_menu(v, 260, 6, Some(Hit::Set(BUTTON, 9)));
                     }
+                }
+                Modal::RowMenu(i) => {
+                    let page = self.tabs[self.active].page;
+                    let url = match page {
+                        Page::Bookmarks => self.marks.get(i).map(|b| b.url.clone()),
+                        Page::History => {
+                            let n = self.history.len();
+                            n.checked_sub(1 + i).and_then(|k| self.history.get(k)).map(|v| v.url.clone())
+                        }
+                        _ => None,
+                    };
+                    let Some(url) = url else { continue };
+                    let del = if page == Page::Bookmarks { Ev::DelBookmark(i) } else { Ev::DelHistory(i) };
+                    let name = if page == Page::Bookmarks { "Hapus bookmark" } else { "Hapus dari riwayat" };
+                    let v = vec![
+                        item("\u{E8A7}", "Buka di tab baru", "", Some(Ev::Go(url))),
+                        sep(),
+                        item("\u{E74D}", name, "", Some(del)),
+                    ];
+                    self.open_menu(v, 240, 8, None);
+                }
+                Modal::ExtMenu => {
+                    let mut v: Vec<Item> = self.ext_items().into_iter().map(|(id, name, on)| Item { look: Look::Row, glyph: "\u{EA86}", text: name, key: if on { "" } else { "Off" }, on: false, ev: Some(Ev::Ext(ExtEv::Open(id))) }).collect();
+                    v.push(sep());
+                    v.push(cmd("\u{E713}", "Kelola ekstensi", "", Cmd::Extensions));
+                    self.open_menu(v, 280, 7, Some(Hit::Ext(0, super::ext::PUZZLE)));
+                }
+                Modal::ExtOne(i) => {
+                    if let Some((id, name, on, pinned)) = self.ext_at(i) {
+                        let mut v = vec![Item { look: Look::Row, glyph: "\u{EA86}", text: name, key: "", on: false, ev: None }];
+                        v.push(sep());
+                        if on {
+                            v.push(item("\u{E8A7}", "Buka", "", Some(Ev::Ext(ExtEv::Open(id.clone())))));
+                        }
+                        v.push(item("\u{E7E8}", if on { "Matikan" } else { "Nyalakan" }, "", Some(Ev::Ext(ExtEv::Switch(id.clone())))));
+                        v.push(item("\u{E718}", if pinned { "Lepas dari toolbar" } else { "Sematkan ke toolbar" }, "", Some(Ev::Ext(ExtEv::Pin(id.clone())))));
+                        v.push(sep());
+                        v.push(item("\u{E74D}", "Hapus", "", Some(Ev::Ext(ExtEv::Confirm(id)))));
+                        self.open_menu(v, 240, 8, Some(Hit::Ext(i, super::ext::OPEN)));
+                    }
+                }
+                Modal::AskExt(id, i) => {
+                    let mut t = format!("{}\n\n", trf("Pasang {}?", &[&i.name]));
+                    if i.access.is_empty() {
+                        t.push_str(tr("Ekstensi ini tidak meminta izin khusus."));
+                    } else {
+                        t.push_str(tr("Ekstensi ini bisa:"));
+                        i.access.iter().for_each(|a| t.push_str(&format!("\n·  {a}")));
+                    }
+                    self.open_ask(t, "Pasang", Some(Ev::Ext(ExtEv::Install(id))), true)
+                }
+                Modal::AskExtGone(id) => {
+                    let name = self.ext_items().into_iter().find(|e| e.0 == id).map(|e| e.1).unwrap_or_default();
+                    self.open_ask(trf("Hapus {}? Pengaturan ekstensi ini ikut terhapus.", &[&name]), "Hapus", Some(Ev::Ext(ExtEv::Remove(id))), true)
                 }
                 Modal::Msg(t) => self.open_ask(t, "Oke", None, false),
                 Modal::ConfirmClose(id) => {
@@ -1668,6 +1895,57 @@ impl App {
         out
     }
 
+    /// Dialog tambah bookmark manual: dua kotak EDIT asli di atas jendela menu.
+    pub(super) fn open_add_mark(&mut self) {
+        let (w, h) = (self.s(430), self.s(226));
+        let mut r = RECT::default();
+        let _ = unsafe { GetWindowRect(self.hwnd, &mut r) };
+        let p = POINT { x: (r.left + r.right - w) / 2, y: (r.top + r.bottom - h) / 2 };
+        let inst = HINSTANCE(unsafe { GetWindowLongPtrW(self.menu, GWLP_HINSTANCE) } as *mut _);
+        let mk = |y: i32| -> HWND {
+            unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0), w!("EDIT"), None,
+                    WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+                    self.s(20), y, w - self.s(40), self.s(30),
+                    Some(self.menu), None, Some(inst), None,
+                ).unwrap_or_default()
+            }
+        };
+        let (title, url) = (mk(self.s(50)), mk(self.s(120)));
+        for e in [title, url] {
+            unsafe { SendMessageW(e, WM_SETFONT, Some(WPARAM(self.fonts.ui.0 .0 as usize)), Some(LPARAM(1))); }
+        }
+        self.show_pop(Pop { kind: Kind::AddMark { title, url }, sel: 1, tag: 0, w, h }, p);
+        let _ = unsafe { SetFocus(Some(title)) };
+    }
+
+    /// Dialog ganti nama grup tab.
+    pub(super) fn open_rename(&mut self, group: u8) {
+        let Some(name) = self.groups.get(group as usize - 1).map(|g| g.name.clone()) else { return };
+        let (w, h) = (self.s(430), self.s(156));
+        let mut r = RECT::default();
+        let _ = unsafe { GetWindowRect(self.hwnd, &mut r) };
+        let p = POINT { x: (r.left + r.right - w) / 2, y: (r.top + r.bottom - h) / 2 };
+        let inst = HINSTANCE(unsafe { GetWindowLongPtrW(self.menu, GWLP_HINSTANCE) } as *mut _);
+        let edit = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0), w!("EDIT"), None,
+                WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32),
+                self.s(20), self.s(50), w - self.s(40), self.s(30),
+                Some(self.menu), None, Some(inst), None,
+            ).unwrap_or_default()
+        };
+        let hs = HSTRING::from(name);
+        unsafe {
+            let _ = SendMessageW(edit, WM_SETFONT, Some(WPARAM(self.fonts.ui.0 .0 as usize)), Some(LPARAM(1)));
+            let _ = SendMessageW(edit, WM_SETTEXT, None, Some(LPARAM(hs.as_ptr() as isize)));
+            let _ = SendMessageW(edit, 0x00B1, Some(WPARAM(0)), Some(LPARAM(-1)));
+        }
+        self.show_pop(Pop { kind: Kind::Rename { edit, group }, sel: 1, tag: 0, w, h }, p);
+        let _ = unsafe { SetFocus(Some(edit)) };
+    }
+
     fn open_ask(&mut self, text: String, ok: &'static str, ev: Option<Ev>, cancel: bool) {
         let text = tr(&text).to_string();
         let w = self.s(430);
@@ -1688,18 +1966,36 @@ impl App {
 
     fn show_pop(&mut self, pop: Pop, p: POINT) {
         let (w, h) = (pop.w, pop.h);
+        // Dialog dengan kotak EDIT jangan ditangkap tetikusnya, supaya kotaknya bisa diklik.
+        let grab = !matches!(pop.kind, Kind::AddMark { .. } | Kind::Rename { .. });
         self.hide_suggest();
         self.pop = Some(pop);
         unsafe {
             let _ = SetWindowPos(self.menu, Some(HWND_TOP), p.x, p.y, w, h, SWP_SHOWWINDOW);
             let _ = SetForegroundWindow(self.menu);
             let _ = SetFocus(Some(self.menu));
+            if grab {
+                SetCapture(self.menu);
+            }
             let _ = InvalidateRect(Some(self.menu), None, false);
         }
     }
 
     pub(super) fn close_pop(&mut self) {
+        if self.pop.is_some() {
+            let _ = unsafe { ReleaseCapture() };
+        }
         if let Some(p) = self.pop.take() {
+            match &p.kind {
+                Kind::AddMark { title, url } => unsafe {
+                    let _ = DestroyWindow(*title);
+                    let _ = DestroyWindow(*url);
+                },
+                Kind::Rename { edit, .. } => unsafe {
+                    let _ = DestroyWindow(*edit);
+                },
+                _ => {}
+            }
             self.pop_closed = Some((p.tag, Instant::now()));
             let _ = unsafe { ShowWindow(self.menu, SW_HIDE) };
         }
@@ -1721,6 +2017,10 @@ impl App {
             Kind::Ask(.., cancel) => {
                 let b = self.ask_buttons(p);
                 (0..2).find(|i| (*i == 1 || *cancel) && hit(&b[*i as usize], x, y)).unwrap_or(-1)
+            }
+            Kind::AddMark { .. } | Kind::Rename { .. } => {
+                let b = self.ask_buttons(p);
+                (0..2).find(|i| hit(&b[*i as usize], x, y)).unwrap_or(-1)
             }
         }
     }
@@ -1759,6 +2059,41 @@ impl App {
                 return;
             }
         }
+        if let Some(Kind::AddMark { title, url }) = self.pop.as_ref().map(|p| &p.kind) {
+            let (te, ue) = (*title, *url);
+            if at == 1 {
+                let (name, addr) = (win_text(te), win_text(ue));
+                if !addr.trim().is_empty() {
+                    let u = store::resolve(addr.trim(), self.set.engine);
+                    let title = if name.trim().is_empty() { host_of(&u).to_string() } else { name.trim().to_string() };
+                    if !self.marks.iter().any(|m| m.url == u) {
+                        if let Some(bytes) = self.fav_bytes.get(host_of(&u)) {
+                            let _ = std::fs::write(store::icon_file(&self.dir, host_of(&u)), bytes);
+                        }
+                        self.marks.push(Bookmark { url: u, title });
+                        self.save_marks();
+                    }
+                }
+            }
+            self.close_pop();
+            self.pop_closed = None;
+            return;
+        }
+        if let Some(Kind::Rename { edit, group }) = self.pop.as_ref().map(|p| &p.kind) {
+            let (ed, g) = (*edit, *group);
+            if at == 1 {
+                let name = win_text(ed);
+                if !name.trim().is_empty() {
+                    if let Some(info) = self.groups.get_mut(g as usize - 1) {
+                        info.name = name.trim().to_string();
+                        self.save_all();
+                    }
+                }
+            }
+            self.close_pop();
+            self.pop_closed = None;
+            return;
+        }
         let ev = match self.pop.as_mut().map(|p| &mut p.kind) {
             Some(Kind::Menu(v)) => v.get_mut(at as usize).and_then(|i| i.ev.take()),
             Some(Kind::Ask(_, _, ev, _)) if at == 1 => ev.take(),
@@ -1796,6 +2131,7 @@ impl App {
                     p.sel = i;
                 }
                 Kind::Ask(.., cancel) => p.sel = if *cancel { 1 - p.sel.clamp(0, 1) } else { 1 },
+                Kind::AddMark { .. } | Kind::Rename { .. } => p.sel = 1 - p.sel.clamp(0, 1),
             },
             _ => return,
         }
@@ -1895,6 +2231,43 @@ impl App {
                     if it.on {
                         c.text("\u{E73E}", &rect(r.right - s(34), r.top, s(22), s(38)), &self.fonts.icon, self.ac(), CENTER);
                     }
+                }
+            }
+            Kind::Rename { .. } => {
+                c.round2(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga, gb);
+                c.text(tr("Ganti nama grup"), &rect(s(20), s(16), p.w - s(40), s(26)), &self.fonts.title, k.text, LEFT);
+                c.text(tr("Nama grup"), &rect(s(22), s(34), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
+                let b = self.ask_buttons(p);
+                for i in 0..2 {
+                    let on = p.sel == i as i32;
+                    if on {
+                        c.round2(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff, 0x60 << 24 | gb & 0xffffff);
+                    }
+                    if i == 1 {
+                        c.round2(&b[i], s(19), ga, gb);
+                    } else {
+                        c.round(&b[i], s(19), op(k.hover));
+                    }
+                    c.text(tr(if i == 1 { "Simpan" } else { "Batal" }), &b[i], &self.fonts.semi, if i == 1 { 0xffffff } else { k.text }, CENTER);
+                }
+            }
+            Kind::AddMark { .. } => {
+                c.round2(&rect(-s(4), -s(6), p.w + s(8), s(10)), s(2), ga, gb);
+                c.text(tr("Tambah bookmark"), &rect(s(20), s(16), p.w - s(40), s(26)), &self.fonts.title, k.text, LEFT);
+                c.text(tr("Nama"), &rect(s(22), s(34), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
+                c.text(tr("Alamat"), &rect(s(22), s(104), p.w - s(40), s(16)), &self.fonts.small, k.dim, LEFT);
+                let b = self.ask_buttons(p);
+                for i in 0..2 {
+                    let on = p.sel == i as i32;
+                    if on {
+                        c.round2(&inset(&b[i], -s(3)), s(22), 0x60 << 24 | ga & 0xffffff, 0x60 << 24 | gb & 0xffffff);
+                    }
+                    if i == 1 {
+                        c.round2(&b[i], s(19), ga, gb);
+                    } else {
+                        c.round(&b[i], s(19), op(k.hover));
+                    }
+                    c.text(tr(if i == 1 { "Simpan" } else { "Batal" }), &b[i], &self.fonts.semi, if i == 1 { 0xffffff } else { k.text }, CENTER);
                 }
             }
             Kind::Ask(text, ok, ev, cancel) => {

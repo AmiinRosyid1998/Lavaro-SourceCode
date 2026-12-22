@@ -2,6 +2,7 @@
 //! Madify: browser ringan untuk Windows. Jendela, tab, dan semua halaman bawaan
 //! digambar langsung oleh Rust; WebView2 hanya dinyalakan saat ada situs yang dibuka.
 mod app;
+mod crx;
 mod engine;
 mod gfx;
 mod google;
@@ -33,6 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const CLASS: PCWSTR = w!("MadifyJendela");
 const POPUP: PCWSTR = w!("MadifySaran");
 const MENU: PCWSTR = w!("MadifyMenu");
+pub const EXTWIN: PCWSTR = w!("MadifyEkstensi");
 const COPY_ID: usize = 0x4d414459;
 
 fn main() {
@@ -133,6 +135,7 @@ unsafe fn run(dir: PathBuf, private: bool, url: Option<String>, tag: &HSTRING) -
     RegisterClassW(&base);
     RegisterClassW(&WNDCLASSW { lpszClassName: POPUP, lpfnWndProc: Some(popup_proc), style: CS_DROPSHADOW, ..base });
     RegisterClassW(&WNDCLASSW { lpszClassName: MENU, lpfnWndProc: Some(menu_proc), style: CS_DROPSHADOW, ..base });
+    RegisterClassW(&WNDCLASSW { lpszClassName: EXTWIN, lpfnWndProc: Some(ext_proc), style: CS_DROPSHADOW, ..base });
 
     let dpi = GetDpiForSystem() as i32;
     let hwnd = CreateWindowExW(
@@ -257,6 +260,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_DRAIN => drain(),
         app::WM_SCENE => dispatch(Ev::SceneReady),
         app::WM_LOGIN => dispatch(Ev::LoginDone),
+        app::WM_EXT => dispatch(Ev::ExtMsg),
         app::WM_UPDATE => dispatch(Ev::Update),
         WM_KEYDOWN => dispatch(Ev::Key(wp.0 as u16)),
         WM_PAINT => {
@@ -443,12 +447,31 @@ unsafe extern "system" fn menu_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             let (x, y) = xy(lp);
             dispatch(Ev::PopClick(x, y));
         }
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN => {
+            // Dengan tangkapan tetikus, klik di luar menu menutupnya (seperti menu asli Windows).
+            let (x, y) = xy(lp);
+            let mut rc = RECT::default();
+            let _ = GetClientRect(hwnd, &mut rc);
+            if x < 0 || y < 0 || x >= rc.right || y >= rc.bottom {
+                dispatch(Ev::PopKey(VK_ESCAPE.0));
+            }
+        }
+        WM_CAPTURECHANGED => dispatch(Ev::PopKey(VK_ESCAPE.0)),
         WM_KEYDOWN => dispatch(Ev::PopKey(wp.0 as u16)),
         WM_ACTIVATE if wp.0 & 0xffff == 0 => dispatch(Ev::PopBlur),
         WM_CLOSE => dispatch(Ev::PopKey(VK_ESCAPE.0)),
         _ => return DefWindowProcW(hwnd, msg, wp, lp),
     }
     LRESULT(0)
+}
+
+/// Jendela kecil ekstensi: isinya milik mesin web, dan tertutup saat ditinggalkan.
+unsafe extern "system" fn ext_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if msg == WM_ACTIVATE && wp.0 & 0xffff == 0 || msg == WM_CLOSE {
+        app::post(Ev::Ext(app::ExtEv::Blur(hwnd.0 as isize)));
+        return LRESULT(0);
+    }
+    DefWindowProcW(hwnd, msg, wp, lp)
 }
 
 /// Dialog pilih gambar untuk wallpaper.

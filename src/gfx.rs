@@ -120,15 +120,14 @@ pub struct Font(pub HFONT);
 
 impl Font {
     pub fn new(px: i32, weight: i32, icon: bool) -> Self {
-        // Fon Windows 11 bila ada; di Windows 10 pakai pendahulunya.
+        // Ikon Windows 11 bila ada; di Windows 10 pakai pendahulunya.
         let has = |f: &str| {
             let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
             std::path::Path::new(&root).join("Fonts").join(f).exists()
         };
-        let face = match (icon, px > 24) {
-            (true, _) if has("SegoeIcons.ttf") => w!("Segoe Fluent Icons"),
-            (true, _) => w!("Segoe MDL2 Assets"),
-            (_, big) if has("SegUIVar.ttf") => if big { w!("Segoe UI Variable Display") } else { w!("Segoe UI Variable Text") },
+        let face = match icon {
+            true if has("SegoeIcons.ttf") => w!("Segoe Fluent Icons"),
+            true => w!("Segoe MDL2 Assets"),
             _ => w!("Segoe UI"),
         };
         Self(unsafe {

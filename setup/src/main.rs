@@ -553,7 +553,7 @@ fn main() {
             opts: [shortcuts; 2],
             born: Instant::now(), since: Instant::now(), goal: 0.0, shown: 0.0, end: None, exe, old, rx, tx,
             sky: (0..LEVELS).map(|_| None).collect(), hits: vec![], hover: None, glow: 0.0,
-            big: f(32, 600, false), head: f(18, 600, false), bold: f(14, 600, false), ui: f(13, 400, false), icon: f(11, 400, true),
+            big: f(32, 300, false), head: f(18, 400, false), bold: f(14, 400, false), ui: f(13, 400, false), icon: f(11, 400, true),
         }));
         if mode == Mode::Update {
             with(|s| s.start());

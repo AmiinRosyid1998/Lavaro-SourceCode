@@ -5,10 +5,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const HISTORY_MAX: usize = 5000;
 
-pub const ENGINES: [(&str, &str); 3] = [
+pub const ENGINES: [(&str, &str); 5] = [
     ("Google", "https://www.google.com/search?q="),
     ("DuckDuckGo", "https://duckduckgo.com/?q="),
     ("Bing", "https://www.bing.com/search?q="),
+    ("Brave", "https://search.brave.com/search?q="),
+    ("Ecosia", "https://www.ecosia.org/search?q="),
 ];
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -84,10 +86,32 @@ pub struct Visit {
     pub time: u64,
 }
 
+/// Satu tab yang disimpan untuk sesi: alamat, judul, dan apakah disematkan atau ikut grup warna.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct SavedTab {
+    pub url: String,
+    pub title: String,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub group: u8,
+}
+
+/// Grup tab: warna (1..=6), nama, dan apakah sedang dilipat.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Group {
+    pub color: u8,
+    pub name: String,
+    #[serde(default)]
+    pub collapsed: bool,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Session {
-    pub tabs: Vec<Bookmark>,
+    pub tabs: Vec<SavedTab>,
     pub active: usize,
+    #[serde(default)]
+    pub groups: Vec<Group>,
 }
 
 /// Letak jendela terakhir: kiri, atas, kanan, bawah, dan apakah diperbesar.
@@ -164,7 +188,7 @@ fn encode_query(s: &str) -> String {
 pub fn resolve(input: &str, engine: usize) -> String {
     let text = input.trim();
     let lower = text.to_ascii_lowercase();
-    if ["http://", "https://", "file:///", "madify://", "view-source:"].iter().any(|p| lower.starts_with(p))
+    if ["http://", "https://", "file:///", "madify://", "view-source:", "chrome-extension://"].iter().any(|p| lower.starts_with(p))
         || lower == "about:blank"
     {
         return text.to_string();
@@ -219,7 +243,19 @@ pub const BLOCKED: &[&str] = &[
     "adsterra.com", "exoclick.com", "hotjar.com", "mouseflow.com", "fullstory.com",
     "crazyegg.com", "chartbeat.com", "adcolony.com", "serving-sys.com", "media.net",
     "zedo.com", "adroll.com", "demdex.net", "bluekai.com", "innity.com", "innity.net",
+    "googletagservices.com", "googletagmanager.com", "app-measurement.com", "branch.io", "amplitude.com",
+    "mixpanel.com", "segment.io", "segment.com", "heapanalytics.com", "kissmetrics.com", "ads-twitter.com",
+    "static.ads-twitter.com", "analytics.tiktok.com", "ads.tiktok.com", "pixel.spotify.com",
+    "adeventtracker.spotify.com", "analytics.spotify.com", "ads.yahoo.com", "advertising.com",
 ];
+
+/// Berkas logo situs yang disimpan (favicon), supaya bookmark tetap berlogo setelah dibuka ulang.
+pub fn icon_file(dir: &Path, host: &str) -> PathBuf {
+    let folder = dir.join("ikon");
+    let _ = std::fs::create_dir_all(&folder);
+    let safe: String = host.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
+    folder.join(format!("{safe}.png"))
+}
 
 pub fn is_blocked(url: &str) -> bool {
     let host = host_of(url).to_ascii_lowercase();
