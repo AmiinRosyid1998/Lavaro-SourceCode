@@ -48,6 +48,14 @@ pub struct Settings {
     pub welcomed: bool,
     /// Tab berjajar ke bawah di sisi kiri.
     pub side_tabs: bool,
+    /// Bar tab dan toolbar lebih pendek.
+    pub compact: bool,
+    /// Tombol toolbar yang tampil, satu bit per tombol (urutannya di `ui::TOOLS`).
+    pub tools: u32,
+    /// Bagian halaman awal yang tampil, satu bit per bagian (urutannya di `ui::HOMES`).
+    pub home: u32,
+    /// Situs yang tabnya tidak pernah ditidurkan, berikut subdomainnya.
+    pub awake: Vec<String>,
     /// Tab vertikal hanya ikon, dan melebar saat disentuh kursor.
     pub side_slim: bool,
     /// Bahasa tujuan terjemahan; kosong = ikut bahasa antarmuka.
@@ -59,6 +67,12 @@ pub struct Settings {
     /// Salin bookmark, riwayat, dan pengaturan ke Google Drive pengguna. Mati kecuali dinyalakan.
     pub drive_sync: bool,
 }
+
+/// Tombol yang tampil sejak awal: maju sampai ekstensi. Riwayat, Bookmark, dan Unduhan menyusul bila dipilih.
+pub const TOOLS_DEFAULT: u32 = 0x7f;
+
+/// Semua bagian halaman awal kecuali jam 12 jam.
+pub const HOME_DEFAULT: u32 = 0b11101;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -82,6 +96,10 @@ impl Default for Settings {
             updates: true,
             welcomed: false,
             side_tabs: false,
+            compact: false,
+            tools: TOOLS_DEFAULT,
+            home: HOME_DEFAULT,
+            awake: Vec::new(),
             side_slim: false,
             tr_lang: String::new(),
             tr_quick: false,
@@ -276,6 +294,14 @@ fn encode_query(s: &str) -> String {
 }
 
 /// Ubah ketikan pengguna menjadi URL, atau pencarian bila bukan alamat.
+/// Teks tempelan menjadi satu baris: alamat yang terpotong baris disambung lagi, kalimat diberi spasi.
+pub fn one_line(t: &str) -> String {
+    let t: String = t.trim().chars().take(32_000).collect();
+    let lower = t.to_ascii_lowercase();
+    let glue = if lower.starts_with("http://") || lower.starts_with("https://") { "" } else { " " };
+    t.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(glue)
+}
+
 pub fn resolve(input: &str, engine: usize) -> String {
     let text = input.trim();
     let lower = text.to_ascii_lowercase();
@@ -321,6 +347,24 @@ pub fn host_of(url: &str) -> &str {
     let auth = rest.split(['/', '?', '#']).next().unwrap_or("");
     let host = auth.rsplit_once('@').map_or(auth, |x| x.1);
     host.split(':').next().unwrap_or("")
+}
+
+/// Nama situs dari ketikan pengguna atau alamat halaman, tanpa `www.`. None bila bukan nama situs.
+pub fn site_of(text: &str) -> Option<String> {
+    let t = text.trim().to_lowercase();
+    let t = if t.contains("://") { t } else { format!("https://{t}") };
+    let h = host_of(&t).trim_start_matches("*.").trim_start_matches("www.").trim_matches('.').to_string();
+    let ok = (h.contains('.') || h == "localhost") && h.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    ok.then_some(h)
+}
+
+/// Apakah alamat ini milik salah satu situs di daftar, atau subdomainnya.
+pub fn on_site(list: &[String], url: &str) -> bool {
+    if list.is_empty() {
+        return false;
+    }
+    let h = host_of(url).to_lowercase();
+    list.iter().any(|d| h == *d || h.strip_suffix(d.as_str()).is_some_and(|r| r.ends_with('.')))
 }
 
 /// Domain iklan dan pelacak pihak ketiga. Memblokirnya menghemat memori dan kuota.
@@ -444,6 +488,16 @@ pub fn doh_url(t: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn situs_anti_tidur() {
+        let s = |t: &str| site_of(t).unwrap_or_default();
+        assert_eq!((s(" https://WWW.Spotify.com/x?y "), s("*.discord.com"), s("web.whatsapp.com:443/a")), ("spotify.com".into(), "discord.com".into(), "web.whatsapp.com".into()));
+        assert_eq!((s(""), s("musik saya"), s("spotify"), s("localhost:80")), ("".into(), "".into(), "".into(), "localhost".into()));
+        let l = ["spotify.com".to_string()];
+        assert!(on_site(&l, "https://open.spotify.com/a") && on_site(&l, "https://www.spotify.com") && on_site(&l, "https://spotify.com/"));
+        assert!(!on_site(&l, "https://notspotify.com/") && !on_site(&l, "https://spotify.com.evil.net/") && !on_site(&[], "https://spotify.com"));
+    }
 
     #[test]
     fn folder_bookmark() {

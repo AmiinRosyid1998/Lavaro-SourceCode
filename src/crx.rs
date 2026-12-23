@@ -42,6 +42,8 @@ pub enum Msg {
     /// Logo sebuah situs (nama host) baru saja disimpan.
     Icon(String),
     Ready(String, Info),
+    /// Salinan baru dari folder pengembang sudah disiapkan di `<id>.baru`.
+    Fresh(String),
     Failed(String),
 }
 
@@ -108,6 +110,11 @@ fn fields(mut b: &[u8]) -> Option<Vec<(u64, &[u8])>> {
     Some(out)
 }
 
+/// Id ekstensi dari kunci publiknya, dihitung seperti di Chrome.
+fn id_of(key: &[u8]) -> String {
+    sha256(key)[..16].iter().flat_map(|b| [b >> 4, b & 15]).map(|n| (b'a' + n) as char).collect()
+}
+
 /// Pisahkan paket CRX3 menjadi kunci publik pemiliknya dan arsip ZIP-nya.
 /// Paket yang kuncinya bukan milik `id` ditolak.
 fn split<'a>(raw: &'a [u8], id: &str) -> Option<(&'a [u8], &'a [u8])> {
@@ -119,8 +126,7 @@ fn split<'a>(raw: &'a [u8], id: &str) -> Option<(&'a [u8], &'a [u8])> {
     let (head, zip) = (raw.get(12..end)?, raw.get(end..)?);
     let key = fields(head)?.into_iter().filter(|f| f.0 == 2 || f.0 == 3).find_map(|(_, proof)| {
         let key = fields(proof)?.into_iter().find(|f| f.0 == 1)?.1;
-        let own: String = sha256(key)[..16].iter().flat_map(|b| [b >> 4, b & 15]).map(|n| (b'a' + n) as char).collect();
-        (own == id).then_some(key)
+        (id_of(key) == id).then_some(key)
     })?;
     zip.starts_with(b"PK").then_some((key, zip))
 }
@@ -135,6 +141,28 @@ fn b64(b: &[u8]) -> String {
         }
     }
     out
+}
+
+fn unb64(s: &str) -> Option<Vec<u8>> {
+    let (mut out, mut acc, mut bits) = (vec![], 0u32, 0);
+    for c in s.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=') {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        acc = acc << 6 | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 fn json(file: &Path) -> Option<Value> {
@@ -285,6 +313,80 @@ pub fn open_file(dir: &Path, file: &Path) -> Result<(String, Info), String> {
     Ok((id, info))
 }
 
+/// Catatan folder asal ekstensi pengembang. Letaknya di luar folder ekstensi, supaya isi paket tidak bisa memalsukannya.
+fn origin(dir: &Path, id: &str) -> PathBuf {
+    dir.join("ekstensi").join(format!("{id}.asal"))
+}
+
+/// Folder asal, bila ekstensi ini dimuat dari folder.
+pub fn source(dir: &Path, id: &str) -> Option<PathBuf> {
+    std::fs::read_to_string(origin(dir, id)).ok().filter(|s| !s.is_empty()).map(PathBuf::from)
+}
+
+pub fn forget(dir: &Path, id: &str) {
+    let _ = std::fs::remove_file(origin(dir, id));
+}
+
+/// Salin folder ekstensi. Tautan dilewati, dan ukurannya dibatasi seperti paket biasa.
+fn copy(from: &Path, to: &Path, depth: u32, left: &mut u64) -> Result<(), String> {
+    let e = |e: std::io::Error| e.to_string();
+    let big = || tr("Folder ekstensinya terlalu besar.").to_string();
+    if depth > 24 {
+        return Err(big());
+    }
+    std::fs::create_dir_all(to).map_err(e)?;
+    for f in std::fs::read_dir(from).map_err(e)? {
+        let f = f.map_err(e)?;
+        let (kind, name) = (f.file_type().map_err(e)?, f.file_name());
+        if kind.is_symlink() || name == ".git" || depth == 0 && name == "_metadata" {
+            continue;
+        }
+        if kind.is_dir() {
+            copy(&f.path(), &to.join(name), depth + 1, left)?;
+        } else {
+            *left = left.checked_sub(f.metadata().map_err(e)?.len() + 1).ok_or_else(big)?;
+            std::fs::write(to.join(name), std::fs::read(f.path()).map_err(e)?).map_err(e)?;
+        }
+    }
+    Ok(())
+}
+
+/// Muat ekstensi yang sedang dikembangkan dari sebuah folder. Madify bekerja dengan salinannya,
+/// jadi berkas pengembangnya tidak pernah diubah. `have`: id yang sudah terpasang.
+pub fn open_folder(dir: &Path, from: &Path, have: &[String]) -> Result<(String, Info), String> {
+    let m = json(&from.join("manifest.json")).ok_or_else(|| tr("Folder ini tidak berisi manifest.json yang bisa dibaca.").to_string())?;
+    // Tanpa kunci sendiri, id-nya dibuat dari letak folder supaya selalu sama.
+    let key = m["key"].as_str().and_then(unb64).unwrap_or_else(|| sha256(from.to_string_lossy().to_lowercase().as_bytes()).to_vec());
+    let id = id_of(&key);
+    if have.contains(&id) {
+        return Err(tr("Ekstensi ini sudah terpasang.").into());
+    }
+    let info = take(dir, &id, from, &key)?;
+    std::fs::write(origin(dir, &id), from.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    Ok((id, info))
+}
+
+/// Ambil ulang isi folder pengembang ke `<id>.baru`.
+pub fn reload(dir: &Path, id: &str) -> Result<(), String> {
+    let from = source(dir, id).ok_or_else(|| tr("Paket ekstensinya rusak.").to_string())?;
+    let key = json(&folder(dir, id).join("manifest.json")).and_then(|m| unb64(m["key"].as_str()?)).ok_or_else(|| tr("Paket ekstensinya rusak.").to_string())?;
+    take(dir, id, &from, &key).map(|_| ())
+}
+
+fn take(dir: &Path, id: &str, from: &Path, key: &[u8]) -> Result<Info, String> {
+    // Folder data tidak boleh ikut tersalin ke dalam dirinya sendiri.
+    let full = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.into());
+    if full(dir).starts_with(full(from)) {
+        return Err(tr("Folder ekstensinya terlalu besar.").into());
+    }
+    let new = fresh(dir, id)?;
+    let out = copy(from, &new, 0, &mut (MAX as u64)).and_then(|_| settle(&new, key, true));
+    if out.is_err() {
+        let _ = std::fs::remove_dir_all(&new);
+    }
+    out
+}
+
 /// Penyesuai API tab untuk ekstensi. WebView2 tidak menyuntikkan skrip ke halaman ekstensi,
 /// jadi `adapt` menaruhnya di berkas ekstensi itu sendiri.
 const SHIM: &str = include_str!("../assets/ekstensi.js");
@@ -345,6 +447,15 @@ fn bump(v: &str) -> String {
     n.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(".")
 }
 
+/// Naikkan sedikit versinya, supaya mesin web yang belum menyala nanti tidak memakai service worker lama.
+pub fn nudge(dir: &Path) {
+    let file = dir.join("manifest.json");
+    if let Some(mut m) = json(&file) {
+        m["version"] = bump(m["version"].as_str().unwrap_or("0")).into();
+        let _ = std::fs::write(file, m.to_string());
+    }
+}
+
 /// Pasang penyesuai Madify di folder ekstensi. Aman dijalankan berulang kali.
 /// `known`: ekstensinya sudah pernah dimuat mesin web.
 pub fn adapt(dir: &Path, known: bool) -> std::io::Result<()> {
@@ -382,7 +493,22 @@ pub fn adapt(dir: &Path, known: bool) -> std::io::Result<()> {
 
 /// Izin `activeTab` baru berlaku setelah klik di tombol asli peramban, yang tidak ada di WebView2.
 /// Gantinya akses situs biasa, yang ikut ditampilkan di pertanyaan sebelum memasang.
+/// Akses situs yang baru diminta saat berjalan (`optional_host_permissions`) juga dipindah ke sini,
+/// karena WebView2 tidak punya dialog untuk memberikannya belakangan.
 fn widen(m: &mut Value) {
+    let later: Vec<Value> = m["optional_host_permissions"].as_array().cloned().unwrap_or_default();
+    if !later.is_empty() {
+        if !m["host_permissions"].is_array() {
+            m["host_permissions"] = serde_json::json!([]);
+        }
+        if let Some(l) = m["host_permissions"].as_array_mut() {
+            for h in later {
+                if !l.contains(&h) {
+                    l.push(h);
+                }
+            }
+        }
+    }
     let has = |m: &Value, k: &str, w: &str| m[k].as_array().is_some_and(|l| l.iter().any(|x| x == w));
     if has(m, "permissions", "activeTab") && has(m, "permissions", "scripting") && !has(m, "host_permissions", "<all_urls>") {
         match m["host_permissions"].as_array_mut() {
@@ -390,6 +516,18 @@ fn widen(m: &mut Value) {
             None => m["host_permissions"] = serde_json::json!(["<all_urls>"]),
         }
     }
+}
+
+/// Akses situs tambahannya sudah disetujui saat ekstensi ini dipasang.
+fn agreed(m: &Value) -> bool {
+    let list = |k: &str| m[k].as_array().cloned().unwrap_or_default();
+    let (later, now) = (list("optional_host_permissions"), list("host_permissions"));
+    !later.is_empty() && later.iter().all(|h| now.contains(h))
+}
+
+/// Izin `w` sudah tercakup oleh izin yang dimiliki sekarang.
+fn covered(have: &[String], w: &String) -> bool {
+    have.contains(w) || w.contains("://") && have.iter().any(|h| h == "<all_urls>")
 }
 
 /// Unduh ekstensi dan siapkan di `<id>.baru`. Belum dipasang ke mesin.
@@ -407,13 +545,39 @@ pub fn fetch(dir: &Path, id: &str, wide: bool) -> Result<Info, String> {
     unpack(dir, id, key, zip, wide)
 }
 
-fn unpack(dir: &Path, id: &str, key: &[u8], zip: &[u8], wide: bool) -> Result<Info, String> {
+/// Folder `<id>.baru` yang kosong.
+fn fresh(dir: &Path, id: &str) -> Result<PathBuf, String> {
     let e = |e: std::io::Error| e.to_string();
     let new = dir.join("ekstensi").join(format!("{id}.baru"));
     if new.exists() {
         std::fs::remove_dir_all(&new).map_err(e)?;
     }
     std::fs::create_dir_all(&new).map_err(e)?;
+    Ok(new)
+}
+
+/// Sesuaikan isi folder yang baru ditulis, lalu baca manifestnya.
+fn settle(new: &Path, key: &[u8], wide: bool) -> Result<Info, String> {
+    let e = |e: std::io::Error| e.to_string();
+    read(new)?;
+    // Dengan kunci aslinya, id ekstensi sama seperti di Chrome.
+    let file = new.join("manifest.json");
+    let mut m = json(&file).unwrap_or_default();
+    m["key"] = b64(key).into();
+    if let Some(o) = m.as_object_mut() {
+        o.remove("update_url");
+    }
+    if wide {
+        widen(&mut m);
+    }
+    std::fs::write(&file, m.to_string()).map_err(e)?;
+    adapt(new, false).map_err(e)?;
+    read(new)
+}
+
+fn unpack(dir: &Path, id: &str, key: &[u8], zip: &[u8], wide: bool) -> Result<Info, String> {
+    let e = |e: std::io::Error| e.to_string();
+    let new = fresh(dir, id)?;
     let out = (|| {
         let file = new.join("paket.zip");
         std::fs::write(&file, zip).map_err(e)?;
@@ -426,23 +590,12 @@ fn unpack(dir: &Path, id: &str, key: &[u8], zip: &[u8], wide: bool) -> Result<In
         }
         // Folder tanda tangan toko tidak diterima mesin untuk ekstensi yang dimuat dari folder.
         let _ = std::fs::remove_dir_all(new.join("_metadata"));
-        read(&new)?;
-        // Dengan kunci aslinya, id ekstensi sama seperti di Chrome.
-        let file = new.join("manifest.json");
-        let mut m = json(&file).unwrap_or_default();
-        m["key"] = b64(key).into();
-        if let Some(o) = m.as_object_mut() {
-            o.remove("update_url");
-        }
-        if wide {
-            widen(&mut m);
-        }
-        std::fs::write(&file, m.to_string()).map_err(e)?;
-        adapt(&new, false).map_err(e)?;
-        read(&new)
+        settle(&new, key, wide)
     })();
     if out.is_err() {
         let _ = std::fs::remove_dir_all(&new);
+    } else {
+        forget(dir, id); // dari paket, bukan lagi dari folder pengembang
     }
     out
 }
@@ -488,8 +641,8 @@ pub fn refresh(dir: &Path, id: &str, now: &Info) {
         return;
     }
     // Ekstensi dari versi Madify lama belum disetujui untuk akses pengganti `activeTab`.
-    let wide = now.wants.iter().any(|w| w == "<all_urls>");
-    if fetch(dir, id, wide).is_ok_and(|i| i.wants.iter().any(|w| !now.wants.contains(w))) {
+    let wide = now.wants.iter().any(|w| w == "<all_urls>") || json(&folder(dir, id).join("manifest.json")).is_some_and(|m| agreed(&m));
+    if fetch(dir, id, wide).is_ok_and(|i| i.wants.iter().any(|w| !covered(&now.wants, w))) {
         discard(dir, id);
     }
 }
@@ -527,6 +680,34 @@ mod tests {
             assert_eq!(split(&raw[..n], &id), None);
         }
         assert_eq!((b64(b"abcd"), b64(b"abc")), ("YWJjZA==".into(), "YWJj".into()));
+    }
+
+    #[test]
+    fn dari_folder() {
+        for t in [&b"a"[..], b"ab", b"abc", b"\xff\x00\xfe\x3f"] {
+            assert_eq!(unb64(&b64(t)).as_deref(), Some(t));
+        }
+        assert_eq!((unb64("a*b"), unb64("")), (None, None));
+        let base = std::env::temp_dir().join(format!("madify-folder-{}", std::process::id()));
+        let (from, dir) = (base.join("kode"), base.join("data"));
+        std::fs::create_dir_all(from.join(".git")).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(open_folder(&dir, &from, &[]).is_err());
+        let raw = r#"{"manifest_version":3,"name":"Uji","version":"1.0","update_url":"https://a"}"#;
+        std::fs::write(from.join("manifest.json"), raw).unwrap();
+        let (id, info) = open_folder(&dir, &from, &[]).unwrap();
+        assert!(valid(&id) && info.name == "Uji");
+        assert_eq!(source(&dir, &id), Some(from.clone()));
+        assert_eq!(std::fs::read_to_string(from.join("manifest.json")).unwrap(), raw); // asalnya tidak disentuh
+        assert!(!dir.join("ekstensi").join(format!("{id}.baru/.git")).exists());
+        assert!(open_folder(&dir, &from, std::slice::from_ref(&id)).is_err());
+        swap(&dir, &id).unwrap();
+        std::fs::write(from.join("manifest.json"), raw.replace("Uji", "Baru")).unwrap();
+        reload(&dir, &id).unwrap();
+        swap(&dir, &id).unwrap();
+        assert_eq!(read(&folder(&dir, &id)).unwrap().name, "Baru");
+        assert!(open_folder(&dir, &base, &[]).is_err() && reload(&dir, "tidakada").is_err());
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]
@@ -570,6 +751,14 @@ mod tests {
         let mut m = serde_json::json!({"permissions": ["activeTab"]});
         widen(&mut m);
         assert!(m.get("host_permissions").is_none_or(|v| v.is_null()));
+        let mut m = serde_json::json!({"host_permissions": ["https://a.com/*"], "optional_host_permissions": ["https://a.com/*", "<all_urls>"]});
+        assert!(!agreed(&m));
+        widen(&mut m);
+        widen(&mut m);
+        assert_eq!(m["host_permissions"], serde_json::json!(["https://a.com/*", "<all_urls>"]));
+        assert!(agreed(&m) && !agreed(&serde_json::json!({})));
+        let have = ["<all_urls>".to_string()];
+        assert!(covered(&have, &"file:///*".into()) && !covered(&have, &"cookies".into()) && !covered(&[], &"https://a.com/*".into()));
     }
 
     #[test]

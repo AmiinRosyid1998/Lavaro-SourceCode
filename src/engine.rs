@@ -798,6 +798,25 @@ impl View {
         }));
         let _ = unsafe { p.GetBrowserExtensions(&done) };
     }
+    /// Muat ulang ekstensi yang isi foldernya baru diganti. `quiet`: hanya kabarkan kegagalan.
+    pub fn reload_ext(&self, id: String, dir: &std::path::Path, on: bool, quiet: bool) {
+        let r = self.web.cast::<ICoreWebView2_13>().and_then(|w| unsafe { w.Profile() }).and_then(|p| p.cast::<ICoreWebView2Profile7>()).and_then(|p| {
+            let key = id.clone();
+            let done = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |hr, e| {
+                if let (Some(e), false) = (e, on) {
+                    let _ = unsafe { e.Enable(false, &BrowserExtensionEnableCompletedHandler::create(Box::new(|_| Ok(())))) };
+                }
+                if !quiet || hr.is_err() {
+                    post(Ev::Ext(ExtEv::Reloaded(key, hr)));
+                }
+                Ok(())
+            }));
+            unsafe { p.AddBrowserExtension(&HSTRING::from(dir), &done) }
+        });
+        if let Err(e) = r {
+            post(Ev::Ext(ExtEv::Reloaded(id, Err(e))));
+        }
+    }
     /// Beri dunia terpisah milik ekstensi `names` sebuah fungsi untuk menjalankan teks skrip.
     /// Halaman web dan ekstensi lain tidak melihat fungsi ini.
     pub fn arm_scripts(&self, names: &[String]) {

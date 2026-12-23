@@ -116,6 +116,14 @@
       };
     } catch {}
   };
+  // WebView2 tidak punya dialog izin tambahan, jadi permintaannya menggantung selamanya.
+  // Jawab langsung: izin yang sudah disetujui saat memasang berarti ya, selain itu tidak.
+  const R = c.permissions;
+  if (R?.request && R.contains) {
+    const has = R.contains.bind(R);
+    put(R, 'request', async (p = {}) => has(p));
+  }
+
   // Fungsi asli dengan argumen yang dilengkapi; callback diteruskan supaya runtime.lastError tetap benar.
   const pass = (n, fill) => {
     if (!raw[n]) return;

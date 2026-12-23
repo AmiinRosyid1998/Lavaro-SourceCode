@@ -3,11 +3,13 @@
 use super::ui::*;
 use super::*;
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2DownloadOperation;
+use windows::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
 
 #[derive(Clone, Copy, PartialEq)]
 enum State { Run, Paused, Done, Stopped }
 
 pub struct Dl {
+    tab: u64,
     op: Option<ICoreWebView2DownloadOperation>,
     /// Ditulis ke daftar unduhan di disk (tidak untuk jendela privat dan Tab Bara).
     keep: bool,
@@ -76,6 +78,10 @@ impl Dl {
         let Some(op) = &self.op else { return true };
         let now = Instant::now();
         let r = engine::dl_read(op);
+        // Tab atau mesinnya ditutup saat berkas yang sudah utuh masih diperiksa: berkasnya tetap ada.
+        if self.settled() && matches!(r.end, Some(engine::DlEnd::Stopped("Dibatalkan"))) && complete(&self.path, self.total) {
+            return true;
+        }
         if !r.path.as_os_str().is_empty() {
             self.path = r.path;
         }
@@ -96,7 +102,7 @@ impl Dl {
         let state = match r.end {
             // Semua byte sudah diterima dan berkasnya sudah bernama asli, tetapi mesin masih menunggu
             // antivirus, kadang bermenit-menit. Berkasnya sudah utuh, jadi unduhannya dianggap selesai.
-            None if self.whole() && self.marks.back().is_none_or(|m| now.duration_since(m.0) > SETTLE) && complete(&self.path, self.total) => State::Done,
+            None if self.whole() && (self.state == State::Done || self.marks.back().is_none_or(|m| now.duration_since(m.0) > SETTLE)) && complete(&self.path, self.total) => State::Done,
             None => State::Run,
             Some(engine::DlEnd::Done) => State::Done,
             Some(engine::DlEnd::Paused) => State::Paused,
@@ -111,6 +117,10 @@ impl Dl {
         self.state = state;
         self.speed = if state == State::Run { rate(&self.marks, now) } else { 0.0 };
         ended
+    }
+    /// Berkasnya sudah utuh, tetapi mesin web belum menyatakannya selesai.
+    fn settled(&self) -> bool {
+        self.state == State::Done && self.op.is_some()
     }
     /// Semua byte sudah diterima.
     fn whole(&self) -> bool {
@@ -134,6 +144,33 @@ impl Dl {
     }
 }
 
+thread_local! {
+    /// Berkas yang sedang dilindungi, nomor proses mesin web, dan kapan mulai dipegang.
+    static HELD: std::cell::RefCell<Vec<(std::fs::File, u32, Instant)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Beri tanda "dari internet" bila mesin belum sempat, supaya Windows tetap memeriksa berkasnya saat dibuka.
+fn mark_web(path: &std::path::Path, host: &str) {
+    let mut s = path.as_os_str().to_owned();
+    s.push(":Zone.Identifier");
+    let local = host.is_empty() || host.starts_with("localhost") || host.starts_with("127.");
+    if !local && std::fs::metadata(path).is_ok() && std::fs::read(&s).is_err() {
+        let _ = std::fs::write(&s, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+}
+
+/// Lepaskan berkas yang sudah cukup lama dipegang; mesin sudah selesai membatalkannya.
+pub fn release_old() {
+    HELD.with(|h| h.borrow_mut().retain(|x| x.2.elapsed() < Duration::from_secs(30)));
+}
+
+/// Saat Madify keluar: pegang berkasnya sampai mesin web benar-benar berhenti, paling lama 8 detik.
+pub fn release_after_engine() {
+    let held = HELD.with(|h| std::mem::take(&mut *h.borrow_mut()));
+    let Some(pid) = held.iter().map(|x| x.1).find(|p| *p != 0) else { return };
+    engine::wait_exit(pid, 8000);
+}
+
 impl App {
     pub(super) fn load_dls(&mut self) {
         if self.private {
@@ -141,7 +178,7 @@ impl App {
         }
         for d in load::<Vec<Saved>>(&self.dir, "unduhan.json").unwrap_or_default() {
             self.dls.push(Dl {
-                op: None, keep: true, path: d.path, host: d.host, got: d.size, total: d.size, state: State::Done, why: "",
+                tab: 0, op: None, keep: true, path: d.path, host: d.host, got: d.size, total: d.size, state: State::Done, why: "",
                 marks: VecDeque::new(), speed: 0.0, active: Duration::ZERO, last: Instant::now(),
             });
         }
@@ -160,11 +197,35 @@ impl App {
         let i = self.index(tab);
         let keep = !self.private && i.is_none_or(|i| self.tabs[i].burn.is_none());
         let mut d = Dl {
+            tab,
             host: host_of(&engine::dl_url(&op)).into(), op: Some(op), keep, path: PathBuf::new(), got: 0, total: 0, state: State::Run,
             why: "", marks: VecDeque::new(), speed: 0.0, active: Duration::ZERO, last: Instant::now(),
         };
         d.poll();
         self.dls.push(d);
+    }
+
+    /// Unduhan milik `tab` (atau semua tab) yang benar-benar masih berjalan. Berkas yang tinggal
+    /// menunggu pemeriksaan tidak dihitung, karena dilindungi `dl_guard`.
+    pub(super) fn dl_busy(&mut self, tab: Option<u64>) -> bool {
+        self.dl_poll();
+        let ours = |id: u64| tab.is_none_or(|t| t == id);
+        let open: i32 = self.tabs.iter().filter(|t| ours(t.id)).map(|t| t.downloads).sum();
+        open > self.dls.iter().filter(|d| ours(d.tab) && d.settled()).count() as i32
+    }
+
+    /// Dipanggil sebelum tab atau mesin web ditutup. Mesin membatalkan unduhan yang masih diperiksa dan
+    /// menghapus berkasnya, padahal isinya sudah utuh. Selama berkasnya dipegang, ia tidak bisa dihapus.
+    pub(super) fn dl_guard(&mut self, tab: Option<u64>) {
+        use std::os::windows::fs::OpenOptionsExt;
+        let engine = self.tabs.iter().find_map(|t| t.view.as_ref()).map_or(0, |v| v.process());
+        for d in self.dls.iter().filter(|d| d.settled() && tab.is_none_or(|t| t == d.tab)) {
+            let share = FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0; // tanpa izin hapus
+            if let Ok(f) = std::fs::OpenOptions::new().read(true).share_mode(share).open(&d.path) {
+                mark_web(&d.path, &d.host);
+                HELD.with(|h| h.borrow_mut().push((f, engine, Instant::now())));
+            }
+        }
     }
 
     pub(super) fn dl_running(&self) -> bool {

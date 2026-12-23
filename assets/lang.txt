@@ -50,7 +50,7 @@ Otomatis|Automatic|Automático|自动|تلقائي
 Gelap|Dark|Oscuro|深色|داكن
 Terang|Light|Claro|浅色|فاتح
 Mode warna|Color mode|Modo de color|颜色模式|وضع الألوان
-Otomatis mengikuti Windows|Automatic follows Windows|Automático sigue a Windows|自动跟随 Windows|الوضع التلقائي يتبع Windows
+Otomatis mengikuti Windows. AMOLED memakai hitam pekat|Automatic follows Windows. AMOLED uses pure black|Automático sigue a Windows. AMOLED usa negro puro|自动跟随 Windows。AMOLED 使用纯黑色|الوضع التلقائي يتبع Windows، وAMOLED يستخدم الأسود الخالص
 Bar bookmark|Bookmarks bar|Barra de marcadores|书签栏|شريط الإشارات المرجعية
 Deretan bookmark di bawah kotak alamat|Your bookmarks below the address bar|Tus marcadores bajo la barra de direcciones|在地址栏下方显示书签|إشاراتك المرجعية أسفل شريط العنوان
 Kawah Hidup|Living Crater|Cráter vivo|活火山|الفوهة الحية
@@ -336,7 +336,9 @@ Simpan|Save|Guardar|保存|حفظ
 Hapus dari riwayat|Remove from history|Eliminar del historial|从历史记录中删除|إزالة من السجل
 Mode Baca|Reader mode|Modo lectura|阅读模式|وضع القراءة
 Sematkan tab|Pin tab|Fijar pestaña|固定标签页|تثبيت علامة التبويب
-Matikan|Turn off|Apagar|关闭|إيقاف التشغيل
+Nonaktifkan|Disable|Desactivar|停用|تعطيل
+Aktifkan|Enable|Activar|启用|تفعيل
+Nonaktif|Disabled|Desactivada|已停用|معطّلة
 Sematkan ke toolbar|Pin to toolbar|Fijar en la barra|固定到工具栏|تثبيت في شريط الأدوات
 Lepas dari toolbar|Unpin from toolbar|Quitar de la barra|从工具栏取消固定|إزالة من شريط الأدوات
 Lepas sematan|Unpin tab|Dejar de fijar|取消固定|إلغاء تثبيت العلامة
@@ -413,3 +415,38 @@ Menerjemahkan… klik untuk batal|Translating… click to cancel|Traduciendo… 
 Terjemahan gagal|Translation failed|Error al traducir|翻译失败|فشلت الترجمة
 Dengarkan|Listen|Escuchar|朗读|استماع
 Salin|Copy|Copiar|复制|نسخ
+AMOLED|AMOLED|AMOLED|AMOLED|AMOLED
+Tampilan ringkas|Compact layout|Diseño compacto|紧凑布局|تخطيط مدمج
+Bar tab dan toolbar lebih pendek, halaman lebih luas|Shorter tab bar and toolbar, more room for the page|Barras más bajas y más espacio para la página|标签栏和工具栏更矮，页面更大|شريط علامات وأدوات أقصر ومساحة أكبر للصفحة
+Potong|Cut|Cortar|剪切|قص
+Tempel|Paste|Pegar|粘贴|لصق
+Tempel dan buka|Paste and go|Pegar e ir|粘贴并转到|لصق وانتقال
+Pilih semua|Select all|Seleccionar todo|全选|تحديد الكل
+Muat ekstensi|Load extension|Cargar extensión|加载扩展程序|تحميل إضافة
+Muat dari folder|Load from folder|Cargar desde carpeta|从文件夹加载|تحميل من مجلد
+Pilih folder ekstensi|Choose the extension folder|Elige la carpeta de la extensión|选择扩展程序文件夹|اختر مجلد الإضافة
+Folder ini tidak berisi manifest.json yang bisa dibaca.|This folder has no readable manifest.json.|Esta carpeta no tiene un manifest.json legible.|此文件夹中没有可读取的 manifest.json。|لا يحتوي هذا المجلد على ملف manifest.json قابل للقراءة.
+Folder ekstensinya terlalu besar.|The extension folder is too large.|La carpeta de la extensión es demasiado grande.|扩展程序文件夹过大。|مجلد الإضافة كبير جدًا.
+Ekstensi ini sudah terpasang.|This extension is already installed.|Esta extensión ya está instalada.|此扩展程序已安装。|هذه الإضافة مثبّتة بالفعل.
+Ekstensi tidak bisa dimuat ulang.|The extension could not be reloaded.|No se pudo recargar la extensión.|无法重新加载扩展程序。|تعذّرت إعادة تحميل الإضافة.
+{} sudah dimuat ulang. Muat ulang juga halaman yang sedang terbuka.|{} was reloaded. Reload the open pages too.|{} se recargó. Recarga también las páginas abiertas.|{} 已重新加载。请同时刷新已打开的页面。|أُعيد تحميل {}. أعد تحميل الصفحات المفتوحة أيضًا.
+Maju|Forward|Adelante|前进|تقدّم
+Simpan bookmark|Add bookmark|Añadir marcador|添加书签|إضافة إشارة مرجعية
+Halaman bookmark|Bookmarks page|Página de marcadores|书签页|صفحة الإشارات المرجعية
+Tombol di toolbar|Buttons in the toolbar|Botones de la barra|工具栏中的按钮|الأزرار في شريط الأدوات
+Kembalikan bawaan|Restore defaults|Restablecer|恢复默认|استعادة الافتراضي
+Tombol toolbar|Toolbar buttons|Botones de la barra de herramientas|工具栏按钮|أزرار شريط الأدوات
+Pilih tombol yang tampil, atau klik kanan di toolbar|Choose which buttons show, or right-click the toolbar|Elige qué botones se ven o haz clic derecho en la barra|选择要显示的按钮，或右键点击工具栏|اختر الأزرار الظاهرة أو انقر بزر الفأرة الأيمن على الشريط
+Atur|Customize|Personalizar|自定义|تخصيص
+Jangan tidurkan situs ini|Never put this site to sleep|No suspender nunca este sitio|从不休眠此网站|عدم إسكان هذا الموقع أبدًا
+Situs yang tidak ditidurkan|Sites that never sleep|Sitios que nunca se suspenden|永不休眠的网站|مواقع لا تدخل في السكون
+Tetap jalan di belakang, misalnya musik atau obrolan|They keep running in the background, such as music or chat|Siguen activos en segundo plano, como música o chat|在后台继续运行，例如音乐或聊天|تستمر في العمل في الخلفية، مثل الموسيقى أو الدردشة
+Alamat situsnya belum lengkap. Contoh: spotify.com|The site address is incomplete. Example: spotify.com|La dirección del sitio está incompleta. Ejemplo: spotify.com|网站地址不完整。例如：spotify.com|عنوان الموقع غير مكتمل. مثال: spotify.com
+Alamat situs, misalnya spotify.com|Site address, for example spotify.com|Dirección del sitio, por ejemplo spotify.com|网站地址，例如 spotify.com|عنوان الموقع، مثل spotify.com
+Halaman awal|Start page|Página de inicio|起始页|صفحة البداية
+Pilih yang tampil: jam, sapaan, bookmark, dan tombol|Choose what to show: clock, greeting, bookmarks, and buttons|Elige qué mostrar: reloj, saludo, marcadores y botones|选择显示内容：时钟、问候语、书签和按钮|اختر ما يظهر: الساعة والتحية والإشارات والأزرار
+Yang tampil di halaman awal|Shown on the start page|Visible en la página de inicio|起始页显示内容|ما يظهر في صفحة البداية
+Jam|Clock|Reloj|时钟|الساعة
+Format 12 jam|12-hour format|Formato de 12 horas|12 小时制|نظام 12 ساعة
+Sapaan dan tanggal|Greeting and date|Saludo y fecha|问候语和日期|التحية والتاريخ
+Tombol di bawah|Bottom buttons|Botones inferiores|底部按钮|الأزرار السفلية

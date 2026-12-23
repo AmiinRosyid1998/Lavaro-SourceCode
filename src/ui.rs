@@ -5,6 +5,9 @@ use super::*;
 /// Penanda `group` pada popup Rename yang berarti "buat profil baru", bukan ganti nama grup.
 const PROFILE_NEW: u8 = 255;
 pub(super) const FOLDER_NEW: u8 = 254;
+const AWAKE_NEW: u8 = 252;
+/// Paling banyak situs di daftar yang tidak ditidurkan.
+pub(super) const AWAKE_MAX: usize = 100;
 pub(super) const FOLDER_NAME: u8 = 253;
 /// Isi folder sebanyak ini tampil di menunya; sisanya lewat halaman Bookmark.
 const FOLDER_SHOW: usize = 14;
@@ -58,10 +61,36 @@ const DISCARD: u8 = 4;
 pub(super) const ENGINE: u8 = 5;
 const TOGGLE: u8 = 6;
 const BUTTON: u8 = 7;
+/// Tombol toolbar yang bisa disembunyikan: ikon dan nama. Urutannya dipakai di `Settings::tools`, jadi jangan diubah.
+pub(super) const TOOLS: [(&str, &str); 10] = [
+    ("\u{E72A}", "Maju"), ("\u{E72C}", "Muat ulang"), ("\u{E80F}", "Home page"), ("\u{F2B7}", "Terjemahkan halaman"), ("\u{E734}", "Simpan bookmark"),
+    ("\u{ECAD}", "Pemakaian memori"), ("\u{EA86}", "Ekstensi"), ("\u{E81C}", "Riwayat"), ("\u{E8A4}", "Halaman bookmark"), ("\u{E896}", "Unduhan"),
+];
+/// Bagian halaman awal yang bisa disembunyikan. Urutannya dipakai di `Settings::home`, jadi jangan diubah.
+const HOMES: [(&str, &str); 5] = [("\u{E823}", "Jam"), ("\u{E916}", "Format 12 jam"), ("\u{E77B}", "Sapaan dan tanggal"), ("\u{E734}", "Bookmark"), ("\u{E700}", "Tombol di bawah")];
+const CLOCK: usize = 0;
+const HALF: usize = 1;
+const HELLO: usize = 2;
+const TILES: usize = 3;
+const CHIPS: usize = 4;
+const FORWARD: usize = 0;
+const RELOAD: usize = 1;
+const HOME: usize = 2;
+const TRANSLATE: usize = 3;
+const STAR: usize = 4;
+const METER: usize = 5;
+pub(super) const EXTS: usize = 6;
+pub(super) const HISTORY: usize = 7;
+pub(super) const MARKS: usize = 8;
+const LOADS: usize = 9;
+/// Nomor khusus untuk mengembalikan pilihan bawaan.
+pub(super) const TOOL_RESET: u8 = 99;
 const LIMIT: u8 = 8;
 const BURN: u8 = 9;
 pub(super) const LANG: u8 = 10;
 const DNSKEY: u8 = 11;
+/// Hapus satu situs dari daftar yang tidak ditidurkan.
+const UNWAKE: u8 = 12;
 
 const SLEEPS: [u64; 4] = [15, 30, 60, 300];
 const DISCARDS: [u64; 4] = [0, 5, 15, 30];
@@ -138,8 +167,8 @@ impl App {
 
     // ---- animasi ----
 
-    fn toggles(&self) -> [bool; 10] {
-        [self.set.adblock, self.set.bookmark_bar, self.set.restore, self.set.live_wall, self.set.updates, self.set.side_tabs, self.set.ram_cache, self.set.drive_sync, self.set.bar_home, self.set.side_slim]
+    fn toggles(&self) -> [bool; 11] {
+        [self.set.adblock, self.set.bookmark_bar, self.set.restore, self.set.live_wall, self.set.updates, self.set.side_tabs, self.set.ram_cache, self.set.drive_sync, self.set.bar_home, self.set.side_slim, self.set.compact]
     }
 
     pub(super) fn moving(&self) -> bool {
@@ -185,10 +214,58 @@ impl App {
         if self.set.side_tabs { w - self.s(138 + 32) } else { w }
     }
 
+    /// Apakah tombol toolbar ini dipilih untuk tampil.
+    pub(super) fn tool(&self, i: usize) -> bool {
+        self.set.tools & 1 << i != 0
+    }
+    /// Apakah bagian halaman awal ini dipilih untuk tampil.
+    fn part(&self, i: usize) -> bool {
+        self.set.home & 1 << i != 0
+    }
+    /// Tombol tambahan di kanan. Di jendela sempit alamatnya lebih penting.
+    fn extra_tools(&self, w: i32) -> Vec<usize> {
+        [HISTORY, MARKS, LOADS].into_iter().filter(|i| w >= self.s(760) && self.tool(*i)).collect()
+    }
+    /// Lebar tepi kanan toolbar: menu, tombol tambahan, dan meter memori.
+    fn tail_w(&self, w: i32) -> i32 {
+        self.s(44) + self.extra_tools(w).len() as i32 * self.s(37) + if self.tool(METER) { self.s(108) } else { 0 }
+    }
+    /// Lebar tempat ikon di ujung kanan kotak alamat.
+    pub(super) fn omni_icons(&self) -> i32 {
+        let web = self.tabs[self.active].page == Page::Web;
+        let n = (web && self.tool(TRANSLATE)) as i32 + (web && !self.private && self.tool(STAR)) as i32;
+        self.s(8 + 30 * n)
+    }
+
     pub(super) fn omni_rect(&self, w: i32) -> RECT {
-        let x = self.s(166);
+        let left = [FORWARD, RELOAD, HOME].into_iter().filter(|i| self.tool(*i)).count() as i32;
+        let x = self.s(55 + 37 * left);
         let w = self.bar_w(w);
-        rect(x, self.s(47) - self.lift(), (w - x - self.s(162) - self.dl_pill_w(w) - self.ext_w()).max(self.s(60)), self.s(34))
+        rect(x, self.tool_y(), (w - x - self.tail_w(w) - self.s(10) - self.dl_pill_w(w) - self.ext_w()).max(self.s(60)), self.s(34))
+    }
+
+    /// Meter Api: warna dan lingkarannya mengikuti pemakaian memori.
+    fn paint_meter(&mut self, c: &Canvas, m: RECT) {
+        let (k, ac, dpi) = (self.col(), self.ac(), self.dpi);
+        let s = move |v: i32| v * dpi / 96;
+        let g = self.glow(Hit::Meter);
+        c.round(&m, s(16), op(lerp(k.hover, ac, g * 0.6)));
+        c.round(&inset(&m, 1), s(15), op(lerp(k.field, k.hover, g)));
+        let heat = self.heat();
+        let hot = lerp(0x3cc98a, 0xffa63a, heat * 2.0);
+        let hot = if heat > 0.5 { lerp(0xffa63a, 0xff3b4e, heat * 2.0 - 1.0) } else { hot };
+        let d = rect(m.left + s(7), m.top + s(6), s(20), s(20));
+        c.arc(&d, s(2), op(k.hover), 0.0, 360.0);
+        c.arc(&d, s(2), op(hot), -90.0, (360.0 * heat).max(8.0));
+        c.text("\u{ECAD}", &d, &self.fonts.tiny, hot, CENTER);
+        let label = match &self.doused {
+            Some((_, Some(mb), _)) if *mb > 0 => format!("−{mb} MB"),
+            Some((_, Some(_), _)) => tr("Sudah hemat").into(),
+            Some(_) => tr("Padam…").into(),
+            None => format!("{} MB", self.mem_total()),
+        };
+        c.text(&label, &rect(m.left + s(32), m.top, s(64), s(32)), &self.fonts.small, k.text, LEFT);
+        self.hits.push((m, Hit::Meter));
     }
 
     pub(super) fn button(&mut self, c: &Canvas, r: RECT, glyph: &str, h: Hit, enabled: bool, color: Option<u32>) {
@@ -479,7 +556,7 @@ impl App {
         // tombol jendela
         let zoomed = unsafe { IsZoomed(self.hwnd) }.as_bool();
         for (i, (g, hit)) in [("\u{E8BB}", Hit::Close), (if zoomed || self.full() { "\u{E923}" } else { "\u{E922}" }, Hit::Max), ("\u{E921}", Hit::Min)].into_iter().enumerate() {
-            let r = rect(w - s(46) * (i as i32 + 1), 0, s(46), s(36));
+            let r = rect(w - s(46) * (i as i32 + 1), 0, s(46), s(if self.set.compact { 33 } else { 36 }));
             let v = self.glow(hit);
             if v > 0.0 {
                 c.fill(&r, lerp(base, if hit == Hit::Close { 0xe0263c } else { k.hover }, v));
@@ -488,6 +565,8 @@ impl App {
             self.hits.push((r, hit));
         }
 
+        // Tampilan ringkas: tab lebih pendek dan lebih rapat ke atas.
+        let (ty, th) = if self.set.compact { (s(3), s(30)) } else { (s(6), s(33)) };
         if !self.set.side_tabs {
             let avail = w - s(10 + 44 + 138 + 24);
             let pin_w = s(44);
@@ -516,17 +595,17 @@ impl App {
                 match *sl {
                     Slot::Head(g) => {
                         let hw = self.head_w(&c, g);
-                        self.paint_group_head(&c, g, rect(x, s(6), hw - s(4), s(33)), 0);
+                        self.paint_group_head(&c, g, rect(x, ty, hw - s(4), th), 0);
                         x += hw;
                     }
                     Slot::Tab(i) => {
                         let tw = if self.tabs[i].pinned { pin_w } else { self.tab_w };
-                        self.paint_tab(&c, i, rect(x, s(6), (tw - s(4)).max(1), s(33)), tw, 0);
+                        self.paint_tab(&c, i, rect(x, ty, (tw - s(4)).max(1), th), tw, 0);
                         x += tw;
                     }
                 }
             }
-            self.button(&c, rect(x + s(2), s(7), s(32), s(31)), "\u{E710}", Hit::NewTab, true, None);
+            self.button(&c, rect(x + s(2), ty + s(1), s(32), th - s(2)), "\u{E710}", Hit::NewTab, true, None);
         }
 
         let t = &self.tabs[self.active];
@@ -535,12 +614,16 @@ impl App {
         let fwd = if page == Page::Web { t.fwd } else { !t.url.is_empty() };
         let url = t.url.clone();
         // Dengan tab vertikal toolbar menempati baris paling atas, di kiri tombol jendela.
-        let (full_w, w, y) = (w, self.bar_w(w), s(47) - self.lift());
+        let (full_w, w, y) = (w, self.bar_w(w), self.tool_y());
         self.button(&c, rect(s(10), y, s(34), s(34)), "\u{E72B}", Hit::Back, back, None);
-        self.button(&c, rect(s(47), y, s(34), s(34)), "\u{E72A}", Hit::Forward, fwd, None);
         let g = if loading && page == Page::Web { "\u{E711}" } else { "\u{E72C}" };
-        self.button(&c, rect(s(84), y, s(34), s(34)), g, Hit::Reload, true, None);
-        self.button(&c, rect(s(121), y, s(34), s(34)), "\u{E80F}", Hit::Home, true, None);
+        let mut x = s(47);
+        for (i, g, hit, on) in [(FORWARD, "\u{E72A}", Hit::Forward, fwd), (RELOAD, g, Hit::Reload, true), (HOME, "\u{E80F}", Hit::Home, true)] {
+            if self.tool(i) {
+                self.button(&c, rect(x, y, s(34), s(34)), g, hit, on, None);
+                x += s(37);
+            }
+        }
 
         let o = self.omni_rect(full_w);
         let focused = unsafe { GetFocus() } == self.edit;
@@ -560,12 +643,13 @@ impl App {
             _ => ("\u{E721}", k.dim),
         };
         c.text(g, &rect(o.left + s(9), o.top, s(22), s(34)), &self.fonts.icon, fg, CENTER);
-        if page == Page::Web {
-            let x = o.right - s(if self.private { 34 } else { 64 });
+        let starred = !self.private && self.tool(STAR);
+        if page == Page::Web && self.tool(TRANSLATE) {
+            let x = o.right - s(if starred { 64 } else { 34 });
             let on = self.tabs[self.active].translated || self.tabs[self.active].translating;
             self.button(&c, rect(x, o.top + s(3), s(28), s(28)), "\u{F2B7}", Hit::Translate, true, Some(if on { ac } else { k.dim }));
         }
-        if page == Page::Web && !self.private {
+        if page == Page::Web && starred {
             let marked = self.marks.iter().any(|m| m.url == url);
             let (g, col) = if marked { ("\u{E735}", ac) } else { ("\u{E734}", k.dim) };
             self.button(&c, rect(o.right - s(34), o.top + s(3), s(28), s(28)), g, Hit::Star, true, Some(col));
@@ -576,7 +660,7 @@ impl App {
             let bw = c.text_width(tr(label), &self.fonts.semi) + s(28);
             // Di jendela sempit alamatnya lebih penting daripada tombolnya.
             if o.right - o.left > bw + s(170) {
-                let r = rect(o.right - s(68) - bw, o.top + s(4), bw, s(26));
+                let r = rect(o.right - self.omni_icons() - bw, o.top + s(4), bw, s(26));
                 let hit = Hit::Ext(0, super::ext::INSTALL);
                 let main = label != "Terpasang";
                 if main {
@@ -593,10 +677,10 @@ impl App {
             post(Ev::Anim); // kotak alamat ikut menyesuaikan lebarnya
         }
 
-        // Meter Api: isi pil mengikuti pemakaian memori
         let pw = self.dl_pill_w(w);
+        let tail = self.tail_w(w);
         if self.ext_w() > 0 {
-            let px = w - s(152) - pw - s(40);
+            let px = w - tail - pw - s(40);
             let bar = self.ext_bar();
             let n = bar.len() as i32;
             for (idx, (i, on)) in bar.into_iter().enumerate() {
@@ -606,27 +690,14 @@ impl App {
             self.button(&c, rect(px, y, s(34), s(34)), "\u{EA86}", Hit::Ext(0, super::ext::PUZZLE), true, None);
         }
         if pw > 0 {
-            self.paint_dl_pill(&c, rect(w - s(152) - pw, y + s(1), pw - s(8), s(32)));
+            self.paint_dl_pill(&c, rect(w - tail - pw, y + s(1), pw - s(8), s(32)));
         }
-        let m = rect(w - s(152), y + s(1), s(98), s(32));
-        let g = self.glow(Hit::Meter);
-        c.round(&m, s(16), op(lerp(k.hover, ac, g * 0.6)));
-        c.round(&inset(&m, 1), s(15), op(lerp(k.field, k.hover, g)));
-        let heat = self.heat();
-        let hot = lerp(0x3cc98a, 0xffa63a, heat * 2.0);
-        let hot = if heat > 0.5 { lerp(0xffa63a, 0xff3b4e, heat * 2.0 - 1.0) } else { hot };
-        let d = rect(m.left + s(7), m.top + s(6), s(20), s(20));
-        c.arc(&d, s(2), op(k.hover), 0.0, 360.0);
-        c.arc(&d, s(2), op(hot), -90.0, (360.0 * heat).max(8.0));
-        c.text("\u{ECAD}", &d, &self.fonts.tiny, hot, CENTER);
-        let label = match &self.doused {
-            Some((_, Some(mb), _)) if *mb > 0 => format!("−{mb} MB"),
-            Some((_, Some(_), _)) => tr("Sudah hemat").into(),
-            Some(_) => tr("Padam…").into(),
-            None => format!("{} MB", self.mem_total()),
-        };
-        c.text(&label, &rect(m.left + s(32), m.top, s(64), s(32)), &self.fonts.small, k.text, LEFT);
-        self.hits.push((m, Hit::Meter));
+        if self.tool(METER) {
+            self.paint_meter(&c, rect(w - tail, y + s(1), s(98), s(32)));
+        }
+        for (n, i) in self.extra_tools(w).into_iter().rev().enumerate() {
+            self.button(&c, rect(w - s(44) - s(37) * (n as i32 + 1), y, s(34), s(34)), TOOLS[i].0, Hit::Tool(i as u8), true, None);
+        }
         self.button(&c, rect(w - s(44), y, s(34), s(34)), "\u{E712}", Hit::Menu, true, None);
 
         let w = full_w;
@@ -643,12 +714,12 @@ impl App {
                 let bw = self.mark_w(&c, &e) - s(4);
                 // Sisakan tempat untuk panah bila sisanya tidak muat.
                 if x + bw > w - s(8) || x + left - s(4) > w - s(8) && x + bw > w - s(46) {
-                    let r = rect(w - s(40), s(88) - self.lift(), s(32), s(27));
+                    let r = rect(w - s(40), self.base_h(), s(32), s(27));
                     self.button(&c, r, "\u{E76C}", Hit::MoreMarks(n), true, None);
                     break;
                 }
                 left -= bw + s(4);
-                let r = rect(x, s(88) - self.lift(), bw, s(27));
+                let r = rect(x, self.base_h(), bw, s(27));
                 let g = self.glow(hit);
                 if g > 0.0 {
                     c.round(&r, s(9), ((g * 255.0) as u32) << 24 | k.hover);
@@ -938,8 +1009,21 @@ impl App {
                 }
             }
         };
-        shadow(&format!("{:02}:{:02}", t.wHour, t.wMinute), rect(0, y, w, s(112)), &self.fonts.clock);
-        shadow(&line, rect(0, y + s(112), w, s(26)), &self.fonts.bold);
+        if self.part(CLOCK) {
+            let time = if self.part(HALF) { format!("{}:{:02}", (t.wHour + 11) % 12 + 1, t.wMinute) } else { format!("{:02}:{:02}", t.wHour, t.wMinute) };
+            shadow(&time, rect(0, y, w, s(112)), &self.fonts.clock);
+            if self.part(HALF) {
+                let half = c.text_width(&time, &self.fonts.clock) / 2;
+                let r = rect(w / 2 + half + s(8), y + s(62), s(60), s(32));
+                let (am, f) = (if t.wHour < 12 { "AM" } else { "PM" }, &self.fonts.title);
+                c.text(am, &RECT { top: r.top + s(1), bottom: r.bottom + s(1), ..r }, f, 0x140a18, LEFT);
+                c.text(am, &r, f, 0xffffff, LEFT);
+            }
+        }
+        // Sisa waktu Tab Bara selalu terlihat.
+        if self.part(HELLO) || burn.is_some() {
+            shadow(&line, rect(0, y + s(112), w, s(26)), &self.fonts.bold);
+        }
 
         let bw = s(600).min(w - s(40));
         let b = rect((w - bw) / 2, y + s(164), bw, s(56));
@@ -957,7 +1041,7 @@ impl App {
         self.hits.push((b, Hit::Omni));
 
         let tiles = entries(&self.marks, "");
-        let n = tiles.len().min(12);
+        let n = if self.part(TILES) { tiles.len().min(12) } else { 0 };
         let per = ((w - s(20)) / s(108)).clamp(1, 6) as usize;
         for i in 0..n {
             let row = i / per;
@@ -987,6 +1071,9 @@ impl App {
             self.hits.push((r, hit));
         }
 
+        if !self.part(CHIPS) {
+            return;
+        }
         // baris tombol bawah
         let by = top + h - s(52);
         let mut x = s(16);
@@ -1077,6 +1164,12 @@ impl App {
 
                 self.mode_row(&c, row(y));
                 y += rh + gap;
+                self.toggle_row(&c, row(y), "\u{E73F}", "Tampilan ringkas", "Bar tab dan toolbar lebih pendek, halaman lebih luas", 10);
+                y += rh + gap;
+                self.button_row(&c, row(y), "\u{E90F}", "Tombol toolbar", "Pilih tombol yang tampil, atau klik kanan di toolbar", "Atur", 11, false);
+                y += rh + gap;
+                self.button_row(&c, row(y), "\u{E80F}", "Halaman awal", "Pilih yang tampil: jam, sapaan, bookmark, dan tombol", "Atur", 12, false);
+                y += rh + gap;
                 self.toggle_row(&c, row(y), "\u{E734}", "Bar bookmark", "Deretan bookmark di bawah kotak alamat", 1);
                 y += rh + gap;
                 if self.set.bookmark_bar {
@@ -1134,6 +1227,17 @@ impl App {
                 let sel = DISCARDS.iter().position(|v| *v == self.set.discard_min).unwrap_or(0);
                 self.segments(&c, right, y + rh / 2, &labels, sel, DISCARD);
                 y += rh + gap;
+                self.button_row(&c, row(y), "\u{E706}", "Situs yang tidak ditidurkan", "Tetap jalan di belakang, misalnya musik atau obrolan", "Tambah", 13, false);
+                y += rh + gap;
+                for (i, d) in self.set.awake.clone().iter().enumerate() {
+                    let r = rect(x + s(24), y, w - s(24), s(44));
+                    if r.bottom > area.top && r.top < area.bottom {
+                        self.card(&c, &r, 0.0);
+                        c.text(d, &RECT { left: r.left + s(18), right: right - s(44), ..r }, &self.fonts.ui, k.text, LEFT);
+                        self.button(&c, rect(right - s(34), y + s(5), s(34), s(34)), "\u{E74D}", Hit::Set(UNWAKE, i as u8), true, Some(k.dim));
+                    }
+                    y += s(44) + gap;
+                }
                 self.toggle_row(&c, row(y), "\u{EDA2}", "Kurangi penulisan ke SSD", "Cache web hanya di memori. Halaman yang pernah dibuka bisa dimuat lebih lama", 6);
                 y += rh + gap;
             }
@@ -1365,7 +1469,7 @@ impl App {
             let r = rect(x + s(18) + (i as i32 % cols) * (tw + s(12)), y + s(56) + (i as i32 / cols) * (th + s(32)), tw, th);
             let hit = Hit::Set(ACCENT, i as u8);
             let on = self.set.accent == i;
-            let m = colors(i, self.dark);
+            let m = colors(i, self.dark, self.black());
             let (a, b) = (op(t.1), op(t.2));
             let g = self.glow(hit);
             if on {
@@ -1499,8 +1603,8 @@ impl App {
     }
 
     pub(super) fn mode_row(&mut self, c: &Canvas, r: RECT) {
-        let sel = self.set.mode.min(2) as usize;
-        self.pick_row(c, r, "\u{E706}", "Mode warna", "Otomatis mengikuti Windows", &["Otomatis", "Gelap", "Terang"], sel, MODE);
+        let sel = self.set.mode.min(3) as usize;
+        self.pick_row(c, r, "\u{E706}", "Mode warna", "Otomatis mengikuti Windows. AMOLED memakai hitam pekat", &["Otomatis", "Gelap", "Terang", "AMOLED"], sel, MODE);
     }
 
     pub(super) fn limit_row(&mut self, c: &Canvas, r: RECT) {
@@ -1560,6 +1664,10 @@ impl App {
                 self.set.accent = i.min(THEMES.len() - 1);
                 self.apply_mode();
             }
+            UNWAKE if i < self.set.awake.len() => {
+                self.set.awake.remove(i);
+            }
+            UNWAKE => {}
             DNSKEY => self.pick_dns(i),
             MODE => {
                 self.set.mode = v;
@@ -1585,6 +1693,7 @@ impl App {
                 5 => self.set.side_tabs = !self.set.side_tabs,
                 8 => self.set.bar_home = !self.set.bar_home,
                 9 => self.set.side_slim = !self.set.side_slim,
+                10 => self.set.compact = !self.set.compact,
                 7 => self.toggle_drive(),
                 6 => {
                     self.set.ram_cache = !self.set.ram_cache;
@@ -1610,6 +1719,9 @@ impl App {
                     }
                 }
                 9 => self.modals.push(Modal::ImportMenu),
+                11 => self.modals.push(Modal::ToolMenu),
+                12 => self.modals.push(Modal::HomeMenu),
+                13 => self.open_name(AWAKE_NEW, ""),
                 10 => self.modals.push(Modal::ExportMarks),
                 _ => self.handle(Ev::Douse),
             },
@@ -1826,6 +1938,11 @@ impl App {
                     v.push(cmd("\u{E8FD}", side, "", Cmd::SideTabs));
                     let pinned = self.index(id).is_some_and(|i| self.tabs[i].pinned);
                     v.push(item(if pinned { "\u{E77A}" } else { "\u{E718}" }, if pinned { "Lepas sematan" } else { "Sematkan tab" }, "", Some(Ev::Pin(id))));
+                    // Tab Bara dan jendela privat tidak boleh meninggalkan nama situs di pengaturan.
+                    let site = self.index(id).map(|i| &self.tabs[i]).filter(|t| t.page == Page::Web && t.burn.is_none() && !self.private);
+                    if let Some(u) = site.map(|t| t.url.clone()).filter(|u| store::site_of(u).is_some()) {
+                        v.push(Item { on: store::on_site(&self.set.awake, &u), ..item("\u{E706}", "Jangan tidurkan situs ini", "", Some(Ev::Awake(u))) });
+                    }
                     v.push(item("\u{E790}", "Grup warna", "", Some(Ev::GroupMenu(id))));
                     v.push(sep());
                     v.push(item("\u{E711}", "Tutup tab", "Ctrl+W", Some(Ev::CloseTab(id))));
@@ -1961,11 +2078,48 @@ impl App {
                     self.open_menu(v, 240, 8, None);
                 }
                 Modal::ExtMenu => {
-                    let mut v: Vec<Item> = self.ext_items().into_iter().map(|(id, name, on)| Item { look: Look::Row, glyph: "\u{EA86}", text: name, key: if on { "" } else { "Off" }, on: false, ev: Some(Ev::Ext(ExtEv::Open(id))) }).collect();
+                    let mut v: Vec<Item> = self.ext_items().into_iter().map(|(id, name, on)| Item { look: Look::Row, glyph: "\u{EA86}", text: name, key: if on { "" } else { tr("Nonaktif") }, on: false, ev: Some(Ev::Ext(ExtEv::Open(id))) }).collect();
                     v.push(sep());
                     v.push(item("\u{E8E5}", "Muat dari berkas .crx", "", Some(Ev::LoadCrx)));
+                    v.push(item("\u{E8B7}", "Muat dari folder", "", Some(Ev::LoadFolder)));
                     v.push(cmd("\u{E713}", "Kelola ekstensi", "", Cmd::Extensions));
                     self.open_menu(v, 280, 7, Some(Hit::Ext(0, super::ext::PUZZLE)));
+                }
+                Modal::ToolMenu => {
+                    let mut v = vec![item("", "Tombol di toolbar", "", None)];
+                    v.extend(TOOLS.iter().enumerate().map(|(i, t)| Item { on: self.tool(i), ..item(t.0, t.1, "", Some(Ev::Tool(i as u8))) }));
+                    v.push(sep());
+                    v.push(item("\u{E7A7}", "Kembalikan bawaan", "", Some(Ev::Tool(TOOL_RESET))));
+                    self.open_menu(v, 280, 14, None);
+                }
+                Modal::HomeMenu => {
+                    let mut v = vec![item("", "Yang tampil di halaman awal", "", None)];
+                    v.extend(HOMES.iter().enumerate().map(|(i, t)| Item { on: self.part(i), ..item(t.0, t.1, "", Some(Ev::HomePart(i as u8))) }));
+                    v.push(sep());
+                    v.push(item("\u{E7A7}", "Kembalikan bawaan", "", Some(Ev::HomePart(TOOL_RESET))));
+                    self.open_menu(v, 290, 15, None);
+                }
+                Modal::LoadMenu => {
+                    let v = vec![
+                        item("\u{E8E5}", "Muat dari berkas .crx", "", Some(Ev::LoadCrx)),
+                        item("\u{E8B7}", "Muat dari folder", "", Some(Ev::LoadFolder)),
+                    ];
+                    self.open_menu(v, 260, 10, Some(Hit::Ext(0, super::ext::LOAD)));
+                }
+                Modal::EditMenu => {
+                    let (mut a, mut b) = (0u32, 0u32);
+                    unsafe { SendMessageW(self.edit, 0x00B0 /* EM_GETSEL */, Some(WPARAM(&mut a as *mut _ as usize)), Some(LPARAM(&mut b as *mut _ as isize))) };
+                    let clip = crate::clip_has_text();
+                    let act = |glyph, text: &str, key, m: u32, on: bool| item(glyph, text, key, on.then_some(Ev::EditDo(m)));
+                    let v = vec![
+                        act("\u{E8C6}", "Potong", "Ctrl+X", WM_CUT, a != b),
+                        act("\u{E8C8}", "Salin", "Ctrl+C", WM_COPY, a != b),
+                        act("\u{E77F}", "Tempel", "Ctrl+V", WM_PASTE, clip),
+                        item("\u{E8A7}", "Tempel dan buka", "Ctrl+Shift+V", clip.then_some(Ev::PasteGo)),
+                        sep(),
+                        act("\u{E8B3}", "Pilih semua", "Ctrl+A", 0x00B1, !self.edit_text().is_empty()),
+                    ];
+                    self.open_menu(v, 280, 11, None);
                 }
                 Modal::TranslateMenu => {
                     let t = &self.tabs[self.active];
@@ -1993,7 +2147,7 @@ impl App {
                         if on {
                             v.push(item("\u{E8A7}", "Buka", "", Some(Ev::Ext(ExtEv::Open(id.clone())))));
                         }
-                        v.push(item("\u{E7E8}", if on { "Matikan" } else { "Nyalakan" }, "", Some(Ev::Ext(ExtEv::Switch(id.clone())))));
+                        v.push(item("\u{E7E8}", if on { "Nonaktifkan" } else { "Aktifkan" }, "", Some(Ev::Ext(ExtEv::Switch(id.clone())))));
                         v.push(item("\u{E718}", if pinned { "Lepas dari toolbar" } else { "Sematkan ke toolbar" }, "", Some(Ev::Ext(ExtEv::Pin(id.clone())))));
                         v.push(sep());
                         v.push(item("\u{E74D}", "Hapus", "", Some(Ev::Ext(ExtEv::Confirm(id)))));
@@ -2308,6 +2462,30 @@ impl App {
                 return;
             }
         }
+        // Pilihan tombol toolbar dan halaman awal juga: beberapa bisa diatur sekaligus.
+        let tool = match self.pop.as_ref().map(|p| &p.kind) {
+            Some(Kind::Menu(v)) => v.get(at as usize).and_then(|i| match i.ev {
+                Some(Ev::Tool(t)) => Some(Ev::Tool(t)),
+                Some(Ev::HomePart(t)) => Some(Ev::HomePart(t)),
+                _ => None,
+            }),
+            _ => None,
+        };
+        if let Some(ev) = tool {
+            self.handle(ev);
+            let (set, home) = (self.set.tools, self.set.home);
+            if let Some(Kind::Menu(v)) = self.pop.as_mut().map(|p| &mut p.kind) {
+                for i in v {
+                    match i.ev {
+                        Some(Ev::Tool(t @ 0..TOOL_RESET)) => i.on = set & 1 << t != 0,
+                        Some(Ev::HomePart(t @ 0..TOOL_RESET)) => i.on = home & 1 << t != 0,
+                        _ => {}
+                    }
+                }
+            }
+            let _ = unsafe { InvalidateRect(Some(self.menu), None, false) };
+            return;
+        }
         if let Some(Kind::AddMark { title, url }) = self.pop.as_ref().map(|p| &p.kind) {
             let (te, ue) = (*title, *url);
             if at == 1 {
@@ -2339,6 +2517,12 @@ impl App {
                     if !clean.is_empty() && clean != "default" {
                         self.switch_profile(&clean);
                     }
+                } else if g == AWAKE_NEW {
+                    if !name.trim().is_empty() && store::site_of(&name).is_none() {
+                        self.modals.push(Modal::Msg("Alamat situsnya belum lengkap. Contoh: spotify.com".into()));
+                    }
+                    self.keep_awake(&name);
+                    self.save_settings();
                 } else if g == FOLDER_NEW || g == FOLDER_NAME {
                     let name: String = name.trim().chars().take(60).collect();
                     let old = self.marks.get(self.mark_for).map(|m| m.folder.clone());
@@ -2513,6 +2697,7 @@ impl App {
             Kind::Rename { group, .. } => {
                 let (head, label, ok) = match *group {
                     PROFILE_NEW => (tr("Profil baru"), tr("Nama profil"), tr("Buat")),
+                    AWAKE_NEW => (tr("Situs yang tidak ditidurkan"), tr("Alamat situs, misalnya spotify.com"), tr("Tambah")),
                     FOLDER_NEW => (tr("Folder baru"), tr("Nama folder"), tr("Buat")),
                     FOLDER_NAME => (tr("Ganti nama folder"), tr("Nama folder"), tr("Simpan")),
                     _ => (tr("Ganti nama grup"), tr("Nama grup"), tr("Simpan")),
