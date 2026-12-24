@@ -124,6 +124,8 @@ pub enum Ev {
     Recolor(u8, u8),
     RenameGroup(u8),
     Collapse(u8),
+    /// Masuk dengan akun Google.
+    SignIn,
     /// Buka submenu profil pengguna.
     ProfileMenu,
     /// Pindah (relaunch) ke profil bernama; "default" = Utama.
@@ -237,6 +239,7 @@ pub enum Modal {
     MainMenu,
     TabMenu(u64, bool),
     GroupMenu(u64),
+    AccountMenu,
     ProfileMenu,
     MarkMenu(usize),
     /// Isi folder, pilihan folder, dan pilihan folder tujuan.
@@ -281,7 +284,7 @@ enum Hit {
     Tab(u64), TabClose(u64), TabAudio(u64), NewTab, Back, Forward, Reload, Home, Star, Translate, Menu, Omni, Tool(u8),
     Mark(usize), Folder(usize), MoreMarks(usize), Wall, Row(usize), RowDel(usize), ClearHistory, AddMark,
     Close, Max, Min, Meter, Burn, Shield, Nav(usize), Set(u8, u8), Group(u8),
-    Downloads, PickDns, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Intro(u8), Login, Logout,
+    Downloads, PickDns, Upgrade, NoNews, Dl(usize, u8), Ext(usize, u8), Intro(u8), Login, Logout, Account,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1610,6 +1613,7 @@ impl App {
                 }
             }
             Ev::RenameGroup(g) => self.open_rename(g),
+            Ev::SignIn => self.login(),
             Ev::ProfileMenu => self.modals.push(Modal::ProfileMenu),
             Ev::SwitchProfile(name) => self.switch_profile(&name),
             Ev::NewProfile => self.open_new_profile(),
@@ -2597,7 +2601,7 @@ impl App {
             },
             (2, Some(Hit::Row(i) | Hit::RowDel(i))) => self.modals.push(Modal::RowMenu(i)),
             (2, Some(Hit::Ext(i, ext::OPEN))) => self.modals.push(Modal::ExtOne(i)),
-            (2, Some(Hit::Back | Hit::Forward | Hit::Reload | Hit::Home | Hit::Star | Hit::Translate | Hit::Menu | Hit::Meter | Hit::Tool(_) | Hit::Ext(0, ext::PUZZLE))) => self.modals.push(Modal::ToolMenu),
+            (2, Some(Hit::Back | Hit::Forward | Hit::Reload | Hit::Home | Hit::Star | Hit::Translate | Hit::Menu | Hit::Account | Hit::Meter | Hit::Tool(_) | Hit::Ext(0, ext::PUZZLE))) => self.modals.push(Modal::ToolMenu),
             (2, None) if (self.tool_y()..self.base_h()).contains(&y) && !self.bar_hidden() => self.modals.push(Modal::ToolMenu),
             (2, None) if y >= self.content.top && self.cur().page == Page::Home => self.modals.push(Modal::HomeMenu),
             _ => {}
@@ -2664,6 +2668,7 @@ impl App {
             Hit::Dl(i, what) => self.dl_act(i, what),
             Hit::Ext(i, what) => self.ext_act(i, what),
             Hit::Intro(how) => self.intro_go(how),
+            Hit::Account => self.modals.push(Modal::AccountMenu),
             Hit::Login => self.login(),
             Hit::Logout => {
                 self.login = None;

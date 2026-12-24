@@ -6,6 +6,8 @@ use super::*;
 const PROFILE_NEW: u8 = 255;
 pub(super) const FOLDER_NEW: u8 = 254;
 const AWAKE_NEW: u8 = 252;
+/// Nomor menu akun, supaya klik kedua pada tombolnya menutup menu.
+const ACCOUNT_MENU: u8 = 40;
 /// Paling banyak situs di daftar yang tidak ditidurkan.
 pub(super) const AWAKE_MAX: usize = 100;
 pub(super) const FOLDER_NAME: u8 = 253;
@@ -226,9 +228,13 @@ impl App {
     fn extra_tools(&self, w: i32) -> Vec<usize> {
         [HISTORY, MARKS, LOADS].into_iter().filter(|i| w >= self.s(760) && self.tool(*i)).collect()
     }
-    /// Lebar tepi kanan toolbar: menu, tombol tambahan, dan meter memori.
+    /// Lebar tombol menu dan tombol akun. Jendela privat tidak memakai akun.
+    fn menu_w(&self) -> i32 {
+        self.s(if self.private { 44 } else { 81 })
+    }
+    /// Lebar tepi kanan toolbar: menu, akun, tombol tambahan, dan meter memori.
     fn tail_w(&self, w: i32) -> i32 {
-        self.s(44) + self.extra_tools(w).len() as i32 * self.s(37) + if self.tool(METER) { self.s(108) } else { 0 }
+        self.menu_w() + self.extra_tools(w).len() as i32 * self.s(37) + if self.tool(METER) { self.s(108) } else { 0 }
     }
     /// Lebar tempat ikon di ujung kanan kotak alamat.
     pub(super) fn omni_icons(&self) -> i32 {
@@ -696,9 +702,17 @@ impl App {
             self.paint_meter(&c, rect(w - tail, y + s(1), s(98), s(32)));
         }
         for (n, i) in self.extra_tools(w).into_iter().rev().enumerate() {
-            self.button(&c, rect(w - s(44) - s(37) * (n as i32 + 1), y, s(34), s(34)), TOOLS[i].0, Hit::Tool(i as u8), true, None);
+            self.button(&c, rect(w - self.menu_w() - s(37) * (n as i32 + 1), y, s(34), s(34)), TOOLS[i].0, Hit::Tool(i as u8), true, None);
         }
         self.button(&c, rect(w - s(44), y, s(34), s(34)), "\u{E712}", Hit::Menu, true, None);
+        if !self.private {
+            let r = rect(w - self.menu_w(), y, s(34), s(34));
+            // Sesudah masuk, fotonya (atau huruf pertama namanya) menutupi ikon.
+            self.button(&c, r, if self.account.is_some() { "" } else { "\u{E77B}" }, Hit::Account, true, None);
+            if self.account.is_some() {
+                self.avatar(&c, &inset(&r, s(4)));
+            }
+        }
 
         let w = full_w;
         if self.bar_on() {
@@ -1898,6 +1912,16 @@ impl App {
                         cmd("\u{E7E8}", "Keluar", "", Cmd::Quit),
                     ];
                     self.open_menu(v, 324, 1, Some(Hit::Menu));
+                }
+                Modal::AccountMenu => {
+                    let mail = self.account.as_ref().map_or(tr("Belum masuk").to_string(), |a| a.email.clone());
+                    let mut v = vec![Item { look: Look::Banner, ..item("", &mail, "", None) }];
+                    if self.account.is_none() {
+                        v.push(item("\u{E8FA}", "Masuk dengan Google", "", Some(Ev::SignIn)));
+                    }
+                    v.push(item("\u{E713}", "Akun", "", Some(Ev::Section(6))));
+                    v.push(item("\u{E77B}", "Profil", "", Some(Ev::ProfileMenu)));
+                    self.open_menu(v, 290, ACCOUNT_MENU, Some(Hit::Account));
                 }
                 Modal::ProfileMenu => {
                     let cur = self.current_profile();
