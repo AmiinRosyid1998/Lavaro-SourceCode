@@ -46,7 +46,7 @@ Web pages are displayed by Microsoft WebView2. Some Chrome extensions may not wo
 
 ## Deskripsi (Indonesia)
 
-Lavaro adalah browser ringan dengan apinya sendiri. Aplikasinya sekitar 1,4 MB, dan gunung api di beranda menyala sesuai memori yang kamu pakai.
+Lavaro adalah browser ringan dengan apinya sendiri. Aplikasinya sekitar 1,5 MB, dan gunung api di beranda menyala sesuai memori yang kamu pakai.
 
 - Kawah Hidup: gunung api di beranda yang mengikuti memori dan jam
 - Tab Bara: tab privat yang menutup sendiri beserta riwayat dan cookie-nya setelah 5 sampai 60 menit
