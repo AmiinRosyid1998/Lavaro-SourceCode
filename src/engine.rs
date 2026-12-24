@@ -121,6 +121,16 @@ pub fn why_failed(code: i32) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// Halaman `from` boleh membuka `url` di tab baru? Berkas lokal dan halaman internal hanya boleh dibuka pengguna sendiri.
+fn may_open(url: &str, from: &str) -> bool {
+    let scheme = |u: &str| u.trim_start().split(':').next().unwrap_or("").to_ascii_lowercase();
+    match scheme(url).as_str() {
+        "file" => scheme(from) == "file",
+        "lavaro" | "madify" | "edge" | "chrome" | "chrome-untrusted" | "devtools" | "view-source" | "javascript" => false,
+        _ => true,
+    }
+}
+
 /// `grab`: id ekstensi yang boleh mengambil suara tab, atau kosong. Mesinnya hanya menerima satu.
 /// `lean`: jangan simpan cache web ke disk.
 pub fn create_env(dir: &Path, dns: &str, grab: &str, lean: bool) -> Res<()> {
@@ -135,8 +145,10 @@ pub fn create_env(dir: &Path, dns: &str, grab: &str, lean: bool) -> Res<()> {
         // Dibatasi dua halaman per tab selama tiga menit supaya RAM tetap hemat.
         // mse-*: potongan video yang sudah diputar disimpan paling banyak 60 MB, bukan 150 MB.
         let mut args = "--process-per-site --mse-video-buffer-size-limit-mb=60 --mse-audio-buffer-size-limit-mb=6 --disable-features=msWebOOUI,msPdfOOUI --enable-features=BackForwardCache,BackForwardCacheSize:cache_size/2/foreground_cache_size/2,BackForwardCacheTimeToLiveControl:time_to_live_seconds/180".to_string();
+        // Untuk membandingkan setelan mesin. Hanya di build debug, supaya program lain tidak bisa melemahkan mesinnya.
+        #[cfg(debug_assertions)]
         if let Ok(extra) = std::env::var("LAVARO_ARGS") {
-            args = extra; // untuk membandingkan setelan mesin
+            args = extra;
         }
         // Ukuran 1 byte: tidak ada yang muat, jadi yang tersisa hanya cache di memori.
         args.push_str(if lean { " --disk-cache-size=1 --media-cache-size=1 --disable-gpu-shader-disk-cache" } else { " --disk-cache-size=104857600" });
@@ -346,10 +358,14 @@ impl View {
                 t,
             )?;
             web.add_NewWindowRequested(
-                &NewWindowRequestedEventHandler::create(Box::new(move |_, a| {
+                &NewWindowRequestedEventHandler::create(Box::new(move |w, a| {
                     let Some(a) = a else { return Ok(()) };
                     if !flag(|p| a.IsUserInitiated(p)) {
                         return a.SetHandled(true); // pop-up tanpa klik: blokir
+                    }
+                    let url = read(|p| a.Uri(p));
+                    if !may_open(&url, &w.map(|w| read(|p| w.Source(p))).unwrap_or_default()) {
+                        return a.SetHandled(true);
                     }
                     // Jendela berukuran khusus (mis. login Google) butuh window.opener,
                     // jadi biarkan WebView2 membukanya sebagai jendela sungguhan.
@@ -357,7 +373,7 @@ impl View {
                         return Ok(());
                     }
                     a.SetHandled(true)?;
-                    post(Ev::OpenTab(id, read(|p| a.Uri(p))));
+                    post(Ev::OpenTab(id, url));
                     Ok(())
                 })),
                 t,

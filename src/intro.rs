@@ -1,5 +1,6 @@
 //! Sambutan pertama kali (animasi, tampilan, preferensi, akun) dan kartu akun Google.
 use super::ui::*;
+use super::glass::{ink, wall_colors};
 use super::*;
 use crate::google::{self, Account};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -101,13 +102,13 @@ impl App {
     }
 
     pub(super) fn avatar(&self, c: &Canvas, r: &RECT) {
-        let (ga, gb) = self.grad();
         let half = (r.right - r.left) / 2;
-        c.round2(r, half, ga, gb);
+        let ac = self.ac();
+        self.bead(c, r, ac);
         match (&self.photo, self.first_name().and_then(|n| n.chars().next())) {
-            (Some(p), _) => c.image_round(p, &inset(r, self.s(2)), half - self.s(2)),
-            (None, Some(ch)) => c.text(&ch.to_uppercase().collect::<String>(), r, &self.fonts.title, 0xffffff, CENTER),
-            _ => c.text("\u{E77B}", r, &self.fonts.icon, 0xffffff, CENTER),
+            (Some(p), _) => c.image_round(p, &inset(r, self.s(1)), half - self.s(1)),
+            (None, Some(ch)) => c.text(&ch.to_uppercase().collect::<String>(), r, if half > self.s(16) { &self.fonts.title } else { &self.fonts.semi }, ink(ac), CENTER),
+            _ => c.text("\u{E77B}", r, &self.fonts.sym, ink(ac), CENTER),
         }
     }
 
@@ -116,7 +117,7 @@ impl App {
         let k = self.col();
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
-        self.card(c, &r, 0.0);
+        self.fx.first.set(false);
         self.avatar(c, &rect(r.left + s(20), r.top + s(20), s(64), s(64)));
         let (title, sub, label, hit, main) = match (&self.account, &self.login) {
             (Some(a), _) => {
@@ -178,98 +179,94 @@ impl App {
 
     pub(super) fn paint_intro(&mut self, buf: &Surface) {
         let Some(i) = &self.intro else { return };
-        let (step, t) = (i.step, i.since.elapsed().as_secs_f32());
+        let (step, t) = (i.step, if self.fx.calm { 9.0 } else { i.since.elapsed().as_secs_f32() });
         let (w, h) = (buf.w, buf.h);
         self.prepare_wall(buf.dc, w, h);
+        self.wall_frost(self.dark || step == 0);
         let c = Canvas::new(buf.dc);
         let all = rect(0, 0, w, h);
-        c.fill(&all, 0x120a1c);
+        c.fill(&all, 0x101114);
         if let Some((_, sf)) = &self.wall {
             if sf.w == w && sf.h == h { sf.copy_to(buf.dc, 0, 0) } else { sf.stretch_to(buf.dc, 0, 0, w, h) }
         }
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
-        let (ga, gb) = self.grad();
-        let dark = if step == 0 { 235.0 - 105.0 * ease(t / 1.6) } else { 110.0 };
-        c.shade(&all, (dark as u32) << 24 | 0x0c0714);
         if step == 0 {
+            c.shade(&all, ((200.0 * (1.0 - ease(t / 1.2))) as u32) << 24 | 0x08080a);
             self.paint_hello(&c, w, h, t);
         } else {
             self.paint_choices(&c, buf, w, h, step, ease(t / 0.45));
-            // titik langkah
+            // langkah yang sedang dibuka
             for n in 0..3 {
                 let on = n + 1 == step as i32;
                 let dw = if on { s(26) } else { s(8) };
                 let x = w / 2 - s(31) + n * s(18) + if n + 1 > step as i32 { s(18) } else { 0 };
-                let r = rect(x, h - s(34), dw, s(8));
-                if on { c.round2(&r, s(4), ga, gb) } else { c.round(&r, s(4), 0x66ffffff) }
+                c.round(&rect(x, h - s(30), dw, s(8)), s(4), if on { 0xffff_ffff } else { 0x66ff_ffff });
             }
         }
         // tombol jendela tetap ada
         for (n, (g, hit)) in [("\u{E8BB}", Hit::Close), ("\u{E922}", Hit::Max), ("\u{E921}", Hit::Min)].into_iter().enumerate() {
-            let r = rect(w - s(46) * (n as i32 + 1), 0, s(46), s(36));
+            let r = rect(w - s(46) * (n as i32 + 1), 0, s(46), s(40));
             let v = self.glow(hit);
+            let b = rect(r.left + s(8), s(6), s(30), s(30));
+            c.round(&b, s(15), 0x6000_0000);
             if v > 0.0 {
-                c.shade(&r, ((v * 160.0) as u32) << 24 | if hit == Hit::Close { 0xe0263c } else { 0x8a7a9a });
+                c.round(&b, s(15), ((v * 200.0) as u32) << 24 | if hit == Hit::Close { 0xd6303c } else { 0x6a6c74 });
             }
-            c.text(g, &r, &self.fonts.tiny, 0xffffff, CENTER);
+            c.text(g, &b, &self.fonts.tiny, 0xffffff, CENTER);
             self.hits.push((r, hit));
         }
     }
 
+    /// Sambutan: satu lembar kaca mengembang dari tengah, lalu isinya muncul berurutan.
     fn paint_hello(&mut self, c: &Canvas, w: i32, h: i32, t: f32) {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
-        let (ga, gb) = self.grad();
-        // percikan bara naik
-        for n in 0..54u32 {
-            let r = |k: u32| ((n * 7919 + k * 104_729) % 1000) as f32 / 1000.0;
-            let life = (t * (0.07 + r(1) * 0.12) + r(2)).fract();
-            let y = h as f32 * (1.05 - life * 1.1);
-            let x = w as f32 * r(3) + (t * (0.6 + r(4)) + r(5) * 6.3).sin() * s(26) as f32;
-            let d = s(2) + (r(6) * s(5) as f32) as i32;
-            let a = ((life * 3.14).sin() * 210.0 * ease(t / 1.2)) as u32;
-            c.round(&rect(x as i32, y as i32, d, d), d / 2, a << 24 | lerp(ga & 0xffffff, gb & 0xffffff, r(7)));
+        let k = wall_colors(self.set.accent);
+        let grow = ease((t - 0.1) / 0.7);
+        if grow <= 0.0 {
+            return;
         }
-        let (cx, cy) = (w / 2, h / 2 - s(96));
-        // gelombang cahaya saat logo mendarat
-        for (delay, reach) in [(0.55, 210.0), (0.8, 300.0)] {
-            let p = ((t - delay) / 1.3).clamp(0.0, 1.0);
-            if p > 0.0 && p < 1.0 {
-                let r = (s(70) as f32 + s(1) as f32 * reach * ease(p)) as i32;
-                let a = ((1.0 - p) * 170.0) as u32;
-                c.arc(&rect(cx - r, cy - r, r * 2, r * 2), s(3), a << 24 | gb & 0xffffff, 0.0, 360.0);
-            }
+        let (cx, cy) = (w / 2, h / 2);
+        let (pw, ph) = (s(560).min(w - s(24)), s(430).min(h - s(60)));
+        let (gw, gh) = ((pw as f32 * (0.72 + 0.28 * grow)) as i32, (ph as f32 * (0.72 + 0.28 * grow)) as i32);
+        let panel = rect(cx - gw / 2, cy - gh / 2, gw, gh);
+        self.frosted(c, &panel, s(36), 0, true, &k);
+        // Kilau melintas sekali di tepi atas kaca.
+        let p = (t - 0.5) / 0.9;
+        if p > 0.0 && p < 1.0 {
+            let x = panel.left + (gw as f32 * p) as i32;
+            c.rim_spot(&panel, s(36), s(2), x, panel.top, s(200), (((1.0 - (p * 2.0 - 1.0).abs()) * 255.0) as u32) << 24 | 0xffffff);
         }
-        let grow = bounce((t - 0.15) / 0.75);
-        if t > 0.15 {
-            for q in 1..=5 {
-                let r = (s(34 + q * 22) as f32 * grow) as i32;
-                c.round(&rect(cx - r, cy - r, r * 2, r * 2), r, 0x12 << 24 | ga & 0xffffff);
-            }
-            let d = (s(132) as f32 * grow).max(2.0) as i32;
-            c.logo(cx - d / 2, cy - d / 2, d);
+        let top = cy - ph / 2;
+        let d = (s(96) as f32 * bounce((t - 0.3) / 0.6)).max(0.0) as i32;
+        if t > 0.3 {
+            c.logo(cx - d / 2, top + s(80) - d / 2, d);
         }
-        let line = |text: &str, at: f32, y: i32, height: i32, f: &Font| {
-            let p = ease((t - at) / 0.6);
+        let under = lerp(k.page, 0x808080, 0.12);
+        let line = |text: &str, at: f32, y: i32, height: i32, f: &Font, col: u32| {
+            let p = ease((t - at) / 0.5);
             if p > 0.0 {
-                let y = y + (s(26) as f32 * (1.0 - p)) as i32;
-                c.text(text, &rect(0, y, w, height), f, lerp(0x1a1020, 0xffffff, p), CENTER);
+                let y = y + (s(18) as f32 * (1.0 - p)) as i32;
+                c.text(text, &rect(cx - pw / 2 + s(12), y, pw - s(24), height), f, lerp(under, col, p), CENTER);
             }
         };
-        line(tr("Selamat datang di Lavaro"), 0.85, cy + s(96), s(60), &self.fonts.hello);
-        line(tr("Ringan, hangat, dan sepenuhnya milikmu"), 1.15, cy + s(158), s(30), &self.fonts.title);
-        let p = ease((t - 1.5) / 0.6);
+        line(tr("Selamat datang di Lavaro"), 0.6, top + s(138), s(50), &self.fonts.hello, k.text);
+        line(tr("Ringan, hangat, dan sepenuhnya milikmu"), 0.75, top + s(188), s(28), &self.fonts.bold, k.dim);
+        let p = ease((t - 0.95) / 0.5);
         if p > 0.0 {
-            let y = cy + s(222) + (s(40) as f32 * (1.0 - p)) as i32;
+            // Komponennya mengikuti mode; panel ini selalu gelap.
+            let was = std::mem::replace(&mut self.dark, true);
+            let y = top + s(240) + (s(24) as f32 * (1.0 - p)) as i32;
             // bahasa dipilih paling awal
             let n = crate::lang::LANGS.map(|l| l.0);
             let half = (n.iter().map(|l| c.text_width(l, &self.fonts.semi) + s(26)).sum::<i32>() + s(8)) / 2;
             self.segments(c, cx + half, y + s(18), &n, self.set.lang, LANG);
-            self.pill(c, rect(cx - s(90), y + s(58), s(180), s(48)), "", "Mulai", Hit::Intro(0), true);
-            let r = rect(cx - s(60), y + s(116), s(120), s(30));
-            c.text(tr("Lewati"), &r, &self.fonts.ui, lerp(0xb9b1c8, 0xffffff, self.glow(Hit::Intro(2))), CENTER);
+            self.pill(c, rect(cx - s(90), y + s(62), s(180), s(46)), "", "Mulai", Hit::Intro(0), true);
+            let r = rect(cx - s(60), y + s(118), s(120), s(30));
+            c.text(tr("Lewati"), &r, &self.fonts.ui, lerp(k.dim, k.text, self.glow(Hit::Intro(2))), CENTER);
             self.hits.push((r, Hit::Intro(2)));
+            self.dark = was;
         }
     }
 
@@ -282,8 +279,9 @@ impl App {
         let x = (w - cw) / 2 + (s(70) as f32 * (1.0 - e)) as i32;
         let y = ((h - ch) / 2 - s(8)).max(s(38));
         let card = rect(x, y, cw, ch);
-        c.round(&inset(&card, -s(5)), s(29), 0x40000000);
-        c.round(&card, s(24), op(k.page));
+        let dark = self.dark;
+        self.frosted(c, &card, s(30), 0, dark, &k);
+        self.fx.first.set(true);
         let (title, sub) = match step {
             1 => (tr("Pilih suasanamu"), tr("Wallpaper di belakang langsung ikut berubah")),
             2 => (tr("Atur sesukamu"), tr("Semua ini bisa diubah lagi di Pengaturan")),
@@ -294,33 +292,34 @@ impl App {
         c.text(sub, &rect(x + s(80), y + s(50), cw - s(100), s(22)), &self.fonts.ui, k.dim, LEFT);
         let (l, iw) = (x + s(20), cw - s(40));
         let mut yy = y + s(88);
-        let rh = s(68);
+        let rh = s(70);
         let right = l + iw - s(18);
         match step {
             1 => {
                 let tw = (iw - s(24)) / 3;
                 let th = (tw * 9 / 16).min((ch - s(88 + 78 * 2 + 62 + 52)) / 2).max(s(20));
-                self.make_thumbs(buf.dc, tw, th);
+                let _ = buf;
+                self.make_thumbs(tw, th);
                 for i in 0..scene::NAMES.len() as i32 {
                     let r = rect(l + (i % 3) * (tw + s(12)), yy + (i / 3) * (th + s(26)), tw, th);
-                    self.wall_tile(c, buf, r, i as usize, k.page);
+                    self.wall_tile(c, r, i as usize);
                 }
                 yy += 2 * (th + s(26)) + s(4);
                 self.accent_row(c, rect(l, yy, iw, rh));
-                yy += rh + s(8);
+                yy += rh;
                 self.mode_row(c, rect(l, yy, iw, rh));
             }
             2 => {
                 let names: Vec<&str> = ENGINES.iter().map(|e| e.0).collect();
                 self.pick_row(c, rect(l, yy, iw, rh), "\u{E721}", "Mesin pencari", "Dipakai saat ketikan bukan alamat", &names, self.set.engine, ENGINE);
-                yy += rh + s(10);
+                yy += rh;
                 self.limit_row(c, rect(l, yy, iw, rh));
                 for (g, t, u, i) in [
                     ("\u{EA18}", "Blokir iklan dan pelacak", "Iklan, pelacak, dan jejak", 0),
                     ("\u{E81C}", "Pulihkan tab saat Lavaro dibuka", "Halaman baru dimuat ketika tabnya diklik", 2),
                     ("\u{E734}", "Bar bookmark", "Deretan bookmark di bawah kotak alamat", 1),
                 ] {
-                    yy += rh + s(10);
+                    yy += rh;
                     self.toggle_row(c, rect(l, yy, iw, rh), g, t, tr(u), i);
                 }
             }

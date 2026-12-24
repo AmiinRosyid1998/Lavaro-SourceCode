@@ -104,6 +104,28 @@ impl Surface {
             Self { dc, bmp, old, w, h }
         }
     }
+    /// Kanvas satu bingkai di memori biasa. GDI+ menulis langsung ke pikselnya, jadi lapisan
+    /// tembus pandang jauh lebih murah daripada di bitmap milik layar.
+    pub fn frame(reference: HDC, w: i32, h: i32) -> Self {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w.max(1), biHeight: -h.max(1), biPlanes: 1, biBitCount: 32, ..Default::default() },
+            ..Default::default()
+        };
+        unsafe {
+            let dc = CreateCompatibleDC(Some(reference));
+            let mut bits = null_mut();
+            match CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+                std::result::Result::Ok(bmp) => {
+                    let old = SelectObject(dc, bmp.into());
+                    Self { dc, bmp, old, w, h }
+                }
+                Err(_) => {
+                    let _ = DeleteDC(dc);
+                    Self::new(reference, w, h)
+                }
+            }
+        }
+    }
     pub fn from_pixels(reference: HDC, px: &[u32], w: i32, h: i32) -> Self {
         let s = Self::new(reference, w, h);
         let info = BITMAPINFO {
@@ -124,11 +146,35 @@ impl Surface {
         }
         s
     }
+    /// Warna rata-rata satu area, dari beberapa titik contoh.
+    pub fn average(&self, r: &RECT) -> u32 {
+        let mut sum = [0u32; 3];
+        for i in 0..24 {
+            let (x, y) = (r.left + (r.right - r.left) * (i % 8 * 2 + 1) / 16, r.top + (r.bottom - r.top) * (i / 8 * 2 + 1) / 6);
+            let c = unsafe { GetPixel(self.dc, x.clamp(0, self.w - 1), y.clamp(0, self.h - 1)) }.0;
+            (0..3).for_each(|q| sum[q] += c >> (q * 8) & 255);
+        }
+        sum[0] / 24 << 16 | sum[1] / 24 << 8 | sum[2] / 24
+    }
     /// Tampilkan memenuhi ukuran lain (dipakai sebentar saat jendela diubah ukurannya).
     pub fn stretch_to(&self, dc: HDC, x: i32, y: i32, w: i32, h: i32) {
         unsafe {
             SetStretchBltMode(dc, HALFTONE);
             let _ = StretchBlt(dc, x, y, w, h, Some(self.dc), 0, 0, self.w, self.h, SRCCOPY);
+        }
+    }
+    /// Timpakan ke `dc` dengan tembus pandang `alpha`, dimulai dari (sx, sy) di gambar ini.
+    pub fn veil(&self, dc: HDC, r: &RECT, sx: i32, sy: i32, alpha: u8) {
+        let f = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: 0 };
+        let (w, h) = ((r.right - r.left).min(self.w - sx), (r.bottom - r.top).min(self.h - sy));
+        if w > 0 && h > 0 {
+            let _ = unsafe { AlphaBlend(dc, r.left, r.top, w, h, self.dc, sx, sy, w, h, f) };
+        }
+    }
+    /// Salin sebagian: mulai dari (sx, sy) di gambar ini ke pojok kiri atas `dc`.
+    pub fn part_to(&self, dc: HDC, sx: i32, sy: i32) {
+        unsafe {
+            let _ = BitBlt(dc, 0, 0, self.w - sx, self.h - sy, Some(self.dc), sx, sy, SRCCOPY);
         }
     }
     pub fn copy_to(&self, dc: HDC, x: i32, y: i32) {
@@ -160,6 +206,9 @@ impl Font {
         let face = match icon {
             true if has("SegoeIcons.ttf") => w!("Segoe Fluent Icons"),
             true => w!("Segoe MDL2 Assets"),
+            // Judul memakai huruf Windows 11 bila ada. Teks kecil tetap Segoe UI: di ukuran itu bentuknya lebih rapi.
+            _ if px >= 24 && has("SegUIVar.ttf") => w!("Segoe UI Variable Display"),
+            _ if weight == 600 => w!("Segoe UI Semibold"),
             _ => w!("Segoe UI"),
         };
         Self(unsafe {
@@ -180,11 +229,16 @@ impl Drop for Font {
 }
 
 fn add_round(path: *mut GpPath, r: &RECT, radius: i32) {
-    let d = (radius * 2).min(r.right - r.left).min(r.bottom - r.top);
-    if d <= 0 {
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    if w <= 0 || h <= 0 {
         return;
     }
+    let d = (radius * 2).min(w).min(h);
     unsafe {
+        if d <= 0 {
+            GdipAddPathRectangleI(path, r.left, r.top, w, h);
+            return;
+        }
         GdipStartPathFigure(path);
         GdipAddPathArcI(path, r.left, r.top, d, d, 180.0, 90.0);
         GdipAddPathArcI(path, r.right - d, r.top, d, d, 270.0, 90.0);
@@ -202,6 +256,170 @@ pub const RIGHT: DRAW_TEXT_FORMAT = DT_RIGHT;
 fn reading(s: &str) -> DRAW_TEXT_FORMAT {
     let arabic = |c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefc}');
     if rtl() && s.chars().any(arabic) { DT_RTLREADING } else { DT_LEFT }
+}
+
+/// Isian satu bentuk.
+enum Ink<'a> {
+    Flat(u32),
+    Across(u32, u32),
+    Down(u32, u32),
+    /// x, y, jari-jari, warna di tengah; memudar sampai bening di tepinya.
+    Spot(i32, i32, i32, u32),
+    Frost(&'a Frost, i32, i32),
+}
+
+impl Ink<'_> {
+    unsafe fn brush(&self, r: &RECT) -> *mut GpBrush {
+        let line = |a: u32, b: u32, mode| {
+            let gr = Rect { X: r.left - 1, Y: r.top - 1, Width: r.right - r.left + 2, Height: r.bottom - r.top + 2 };
+            let mut g = null_mut();
+            GdipCreateLineBrushFromRectI(&gr, a, b, mode, WrapModeTileFlipXY, &mut g);
+            g as *mut GpBrush
+        };
+        match *self {
+            Ink::Across(a, b) if a != b => line(a, b, LinearGradientModeHorizontal),
+            Ink::Down(a, b) if a != b => line(a, b, LinearGradientModeVertical),
+            Ink::Flat(a) | Ink::Across(a, _) | Ink::Down(a, _) => {
+                let mut b = null_mut();
+                GdipCreateSolidFill(a, &mut b);
+                b as _
+            }
+            Ink::Spot(x, y, d, argb) => {
+                let (mut path, mut g) = (null_mut(), null_mut());
+                GdipCreatePath(FillModeAlternate, &mut path);
+                GdipAddPathEllipseI(path, x - d, y - d, d * 2, d * 2);
+                GdipCreatePathGradientFromPath(path, &mut g);
+                GdipSetPathGradientCenterColor(g, argb);
+                let (edge, mut n) = (argb & 0xff_ffff, 1);
+                GdipSetPathGradientSurroundColorsWithCount(g, &edge, &mut n);
+                GdipDeletePath(path);
+                g as _
+            }
+            Ink::Frost(f, x, y) => {
+                let mut b = null_mut();
+                GdipCreateTexture(f.bmp as _, WrapModeTileFlipXY, &mut b);
+                GdipTranslateTextureTransform(b, x as f32, y as f32, MatrixOrderPrepend);
+                GdipScaleTextureTransform(b, f.k as f32, f.k as f32, MatrixOrderPrepend);
+                b as _
+            }
+        }
+    }
+}
+
+/// Bahan satu lembar kaca; semua warna 0xAARRGGBB.
+#[derive(Clone, Copy)]
+pub struct Glass {
+    pub top: u32,
+    pub bottom: u32,
+    pub rim: u32,
+    pub rim2: u32,
+    /// Bayangan per lapis (delapan lapis), dan jarak antara tiap dua lapis.
+    pub shade: u32,
+    pub lift: i32,
+}
+
+/// Penyetelan warna di balik kaca: kejenuhan, penguatan, dan warna dasar.
+/// Rentang terangnya jadi terbatas, supaya teks di atasnya selalu terbaca apa pun latarnya.
+#[derive(Clone, Copy)]
+pub struct Tune(pub f32, pub f32, pub f32);
+
+/// Potongan gambar yang diperkecil lalu diburamkan. Saat dipakai, diperbesar lagi `k` kali.
+pub struct Frost {
+    bmp: *mut GpBitmap,
+    /// Bitmap GDI+ membaca langsung dari sini, jadi harus tetap hidup bersamanya.
+    #[allow(dead_code)]
+    px: Vec<u32>,
+    k: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+impl Frost {
+    /// Ambil w x h piksel dari `src` mulai (x, y), perkecil `k` kali, lalu buramkan sejauh `blur` piksel kecil.
+    pub fn grab(src: HDC, x: i32, y: i32, w: i32, h: i32, k: i32, blur: usize, tune: Option<Tune>) -> Option<Self> {
+        let (sw, sh) = (((w + k - 1) / k).max(1), ((h + k - 1) / k).max(1));
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: sw, biHeight: -sh, biPlanes: 1, biBitCount: 32, ..Default::default() },
+            ..Default::default()
+        };
+        let mut px = unsafe {
+            let dc = CreateCompatibleDC(Some(src));
+            let mut bits = null_mut();
+            let std::result::Result::Ok(bmp) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) else {
+                let _ = DeleteDC(dc);
+                return None;
+            };
+            let old = SelectObject(dc, bmp.into());
+            SetStretchBltMode(dc, HALFTONE);
+            let _ = StretchBlt(dc, 0, 0, sw, sh, Some(src), x, y, sw * k, sh * k, SRCCOPY);
+            let _ = GdiFlush();
+            let px = std::slice::from_raw_parts(bits as *const u32, (sw * sh) as usize).to_vec();
+            SelectObject(dc, old);
+            let _ = DeleteObject(bmp.into());
+            let _ = DeleteDC(dc);
+            px
+        };
+        if blur > 0 {
+            soften(&mut px, sw as usize, sh as usize, blur);
+        }
+        if let Some(t) = tune {
+            px.iter_mut().for_each(|c| *c = tuned(*c, t));
+        }
+        Self::from_pixels(px, sw, sh, k)
+    }
+
+    pub fn from_pixels(px: Vec<u32>, w: i32, h: i32, k: i32) -> Option<Self> {
+        if w <= 0 || h <= 0 || px.len() != (w * h) as usize {
+            return None;
+        }
+        let mut bmp = null_mut();
+        // GDI+ membaca langsung dari `px`, jadi keduanya disimpan bersama.
+        unsafe { GdipCreateBitmapFromScan0(w, h, w * 4, 139_273, Some(px.as_ptr() as *const _), &mut bmp) };
+        (!bmp.is_null()).then_some(Self { bmp, px, k, w, h })
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.px.len()
+    }
+}
+
+impl Drop for Frost {
+    fn drop(&mut self) {
+        unsafe { GdipDisposeImage(self.bmp as _) };
+    }
+}
+
+pub fn tuned(c: u32, Tune(sat, gain, base): Tune) -> u32 {
+    let f = |s: u32| (c >> s & 255) as f32;
+    let l = f(16) * 0.3 + f(8) * 0.59 + f(0) * 0.11;
+    let g = |s: u32| (((l + (f(s) - l) * sat).clamp(0.0, 255.0) * gain + base).clamp(0.0, 255.0) as u32) << s;
+    g(16) | g(8) | g(0)
+}
+
+/// Tiga kali rata-rata kotak di kedua arah, hasilnya mendekati buram Gauss.
+fn soften(px: &mut [u32], w: usize, h: usize, d: usize) {
+    let mut line: Vec<u32> = Vec::new();
+    let mut run = |px: &mut [u32], start: usize, step: usize, n: usize| {
+        for _ in 0..3 {
+            line.clear();
+            line.extend((0..n).map(|i| px[start + i * step]));
+            let at = |i: isize| line[i.clamp(0, n as isize - 1) as usize];
+            let (d, m) = (d as isize, (d * 2 + 1) as u32);
+            let mut sum = [0u32; 3];
+            for i in -d..=d {
+                let c = at(i);
+                (0..3).for_each(|q| sum[q] += c >> (q * 8) & 255);
+            }
+            for i in 0..n {
+                px[start + i * step] = sum[0] / m | (sum[1] / m) << 8 | (sum[2] / m) << 16;
+                let (a, b) = (at(i as isize - d), at(i as isize + d + 1));
+                (0..3).for_each(|q| sum[q] = sum[q] + (b >> (q * 8) & 255) - (a >> (q * 8) & 255));
+            }
+        }
+    };
+    (0..h).for_each(|y| run(px, y * w, 1, w));
+    (0..w).for_each(|x| run(px, x, w, h));
 }
 
 pub struct Canvas {
@@ -253,51 +471,108 @@ impl Canvas {
 
     /// Kotak bersudut bulat; warna 0xAARRGGBB.
     pub fn round(&self, r: &RECT, radius: i32, argb: u32) {
-        self.round2(r, radius, argb, argb);
+        self.shape(r, Ink::Flat(argb), |p| add_round(p, r, radius));
     }
 
     /// Kotak bersudut bulat dengan gradasi warna dari kiri ke kanan.
     pub fn round2(&self, r: &RECT, radius: i32, argb: u32, argb2: u32) {
-        self.shape(r, argb, argb2, |p| add_round(p, r, radius));
+        self.shape(r, Ink::Across(argb, argb2), |p| add_round(p, r, radius));
+    }
+
+    /// Kotak bersudut bulat dengan gradasi dari atas ke bawah.
+    pub fn round_down(&self, r: &RECT, radius: i32, argb: u32, argb2: u32) {
+        self.shape(r, Ink::Down(argb, argb2), |p| add_round(p, r, radius));
     }
 
     /// Bingkai bersudut bulat setebal `t`, digambar di dalam `r`.
-    pub fn ring(&self, r: &RECT, radius: i32, t: i32, argb: u32, argb2: u32) {
+    pub fn ring(&self, r: &RECT, radius: i32, t: i32, argb: u32) {
+        self.ring_ink(r, radius, t, Ink::Flat(argb));
+    }
+
+    fn ring_ink(&self, r: &RECT, radius: i32, t: i32, ink: Ink) {
         let inner = RECT { left: r.left + t, top: r.top + t, right: r.right - t, bottom: r.bottom - t };
-        self.shape(r, argb, argb2, |p| {
+        self.shape(r, ink, |p| {
             add_round(p, r, radius);
             add_round(p, &inner, radius - t);
         });
     }
 
-    /// Tutup keempat sudut `r` dengan warna latar, supaya gambar di dalamnya tampak bersudut bulat.
-    pub fn corners(&self, r: &RECT, radius: i32, argb: u32) {
-        self.shape(r, argb, argb, |p| {
-            unsafe { GdipAddPathRectangleI(p, r.left - 1, r.top - 1, r.right - r.left + 2, r.bottom - r.top + 2) };
-            add_round(p, r, radius);
-        });
+    /// Lembar kaca: bayangan di luar tepinya, isi tembus pandang, lalu garis cahaya yang memudar ke bawah.
+    pub fn glass(&self, r: &RECT, radius: i32, g: &Glass) {
+        if g.shade >> 24 > 0 {
+            // Hanya di luar `r`, supaya bayangan tidak menggelapkan kaca yang tembus pandang.
+            // Rapat di dekat tepi dan merenggang ke luar, jadi memudar tanpa undakan.
+            let (reach, n) = (g.lift.max(1) as f32 * 4.5, if g.lift > 3 { 16 } else { 6 });
+            let shade = if n > 8 { (g.shade >> 25) << 24 | g.shade & 0xff_ffff } else { g.shade };
+            for i in 1..=n {
+                let d = (reach * (i as f32 / n as f32).powf(1.7)).round().max(1.0) as i32;
+                let o = RECT { left: r.left - d, top: r.top - d / 3, right: r.right + d, bottom: r.bottom + d + d / 3 };
+                self.shape(&o, Ink::Flat(shade), |p| {
+                    add_round(p, &o, radius + d);
+                    add_round(p, r, radius);
+                });
+            }
+        }
+        self.round_down(r, radius, g.top, g.bottom);
+        self.ring_ink(r, radius, 1, Ink::Down(g.rim, g.rim2));
     }
 
-    fn shape(&self, r: &RECT, argb: u32, argb2: u32, build: impl FnOnce(*mut GpPath)) {
-        let (w, h) = (r.right - r.left, r.bottom - r.top);
-        if w <= 0 || h <= 0 {
+    /// Cahaya bulat di (x, y) yang hanya terlihat di dalam kotak bersudut bulat.
+    pub fn spot(&self, r: &RECT, radius: i32, x: i32, y: i32, reach: i32, argb: u32) {
+        self.shape(r, Ink::Spot(x, y, reach, argb), |p| add_round(p, r, radius));
+    }
+
+    /// Cahaya yang sama, tetapi hanya di garis tepinya: kaca berkilau di dekat kursor.
+    pub fn rim_spot(&self, r: &RECT, radius: i32, t: i32, x: i32, y: i32, reach: i32, argb: u32) {
+        self.ring_ink(r, radius, t, Ink::Spot(x, y, reach, argb));
+    }
+
+    /// Isi kotak bersudut bulat dengan gambar yang sudah diburamkan. (x, y) = letak pojok gambar itu di kanvas.
+    pub fn frost(&self, r: &RECT, radius: i32, f: &Frost, x: i32, y: i32) {
+        self.shape(r, Ink::Frost(f, x, y), |p| add_round(p, r, radius));
+    }
+
+    fn shape(&self, r: &RECT, ink: Ink, build: impl FnOnce(*mut GpPath)) {
+        if r.right <= r.left || r.bottom <= r.top {
             return;
         }
         unsafe {
-            let (mut brush, mut path): (*mut GpSolidFill, _) = (null_mut(), null_mut());
-            if argb == argb2 {
-                GdipCreateSolidFill(argb, &mut brush);
-            } else {
-                let gr = Rect { X: r.left - 1, Y: r.top - 1, Width: w + 2, Height: h + 2 };
-                let mut grad = null_mut();
-                GdipCreateLineBrushFromRectI(&gr, argb, argb2, LinearGradientModeHorizontal, WrapModeTileFlipXY, &mut grad);
-                brush = grad as _;
-            }
+            let brush = ink.brush(r);
+            let mut path = null_mut();
             GdipCreatePath(FillModeAlternate, &mut path);
             build(path);
-            GdipFillPath(self.g, brush as _, path);
+            GdipFillPath(self.g, brush, path);
             GdipDeletePath(path);
-            GdipDeleteBrush(brush as _);
+            GdipDeleteBrush(brush);
+        }
+    }
+
+    /// Angka besar sebagai bentuk, supaya bisa diberi gradasi dan garis cahaya. Mengembalikan tepi kanannya.
+    pub fn glyphs(&self, s: &str, x: i32, y: i32, px: i32, top: u32, bottom: u32) -> i32 {
+        let t: Vec<u16> = s.encode_utf16().collect();
+        unsafe {
+            let mut fam: *mut GpFontFamily = null_mut();
+            for name in [w!("Segoe UI Semibold"), w!("Segoe UI")] {
+                if fam.is_null() {
+                    GdipCreateFontFamilyFromName(name, null_mut(), &mut fam);
+                }
+            }
+            if fam.is_null() {
+                return x;
+            }
+            let mut path = null_mut();
+            GdipCreatePath(FillModeWinding, &mut path);
+            let at = RectF { X: x as f32, Y: y as f32, Width: 0.0, Height: 0.0 };
+            GdipAddPathString(path, windows::core::PCWSTR(t.as_ptr()), t.len() as i32, fam, 0, px as f32, &at, null_mut());
+            let mut b = RectF::default();
+            GdipGetPathWorldBounds(path, &mut b, null_mut(), null_mut());
+            let r = rect(b.X as i32, b.Y as i32, b.Width as i32 + 1, b.Height as i32 + 1);
+            let brush = Ink::Down(top, bottom).brush(&r);
+            GdipFillPath(self.g, brush, path);
+            GdipDeleteBrush(brush);
+            GdipDeletePath(path);
+            GdipDeleteFontFamily(fam);
+            r.right
         }
     }
 

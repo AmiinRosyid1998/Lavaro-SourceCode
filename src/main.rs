@@ -11,6 +11,7 @@ mod inspeksi;
 mod lang;
 mod scene;
 mod shell;
+mod sign;
 mod store;
 mod translate;
 mod update;
@@ -182,7 +183,7 @@ unsafe fn run(dir: PathBuf, private: bool, url: Option<String>, tag: &HSTRING) -
         WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, POPUP, None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, Some(inst), None,
     )?;
     let menu = CreateWindowExW(
-        WS_EX_TOOLWINDOW, MENU, None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, Some(inst), None,
+        WS_EX_TOOLWINDOW | WS_EX_LAYERED, MENU, None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, Some(inst), None,
     )?;
     let round = DWMWCP_ROUND;
     for w in [popup, menu] {

@@ -1,4 +1,17 @@
 fn main() {
+    // Cari DLL hanya di System32, bukan di folder exe (misalnya Downloads) yang bisa ditulisi program lain.
+    println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    // Sakelar uji mengalihkan pembaruan dan token ke server lain, jadi tidak boleh ikut ke rilis.
+    for name in ["LAVARO_UJI_UPDATE", "LAVARO_UJI_GOOGLE"] {
+        println!("cargo:rerun-if-env-changed={name}");
+        if std::env::var_os(name).is_some() && std::env::var("PROFILE").as_deref() == Ok("release") {
+            panic!("{name} hanya untuk build uji; hapus dulu sebelum membuat rilis");
+        }
+    }
+    // Kunci publik penanda tangan pembaruan (opsional), dibuat dengan sign-update.ps1.
+    println!("cargo:rerun-if-changed=assets/update.pub");
+    let signer = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("update.pub");
+    std::fs::write(signer, std::fs::read("assets/update.pub").unwrap_or_default()).unwrap();
     // Client ID Google (opsional) ditanam bila google.json ada di folder ini.
     println!("cargo:rerun-if-changed=google.json");
     let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("google.json");

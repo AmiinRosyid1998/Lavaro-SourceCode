@@ -1,4 +1,6 @@
 fn main() {
+    // Cari DLL hanya di System32, bukan di folder exe (misalnya Downloads) yang bisa ditulisi program lain.
+    println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     println!("cargo:rerun-if-changed=../assets/lavaro.ico");
     println!("cargo:rerun-if-changed=../dist/Lavaro.exe");
     let mut res = winresource::WindowsResource::new();

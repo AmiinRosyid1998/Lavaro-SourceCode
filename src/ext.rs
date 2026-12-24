@@ -546,21 +546,19 @@ impl App {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
         let area = self.content;
-        let (ga, gb) = self.grad();
-        c.fill(&area, k.page);
         let w = s(860).min(area.right - s(40));
         let x = (area.right - w) / 2;
         let rh = s(82);
         let list: Vec<usize> = self.live_exts().map(|(i, _)| i).collect();
         self.scroll_max = (s(150) + list.len() as i32 * rh - (area.bottom - area.top)).max(0);
-        let y0 = area.top + s(20) - self.scroll;
+        let y0 = area.top + s(20) - self.scroll + self.rise();
         let hero = rect(x, y0, w, s(104));
-        self.hero(&c, hero, tr("Ekstensi"), &trf("{} terpasang", &[&list.len()]), "\u{EA86}");
+        self.hero(&c, hero, tr("Ekstensi"), &trf("{} terpasang", &[&list.len()]));
         let bw = c.text_width("Chrome Web Store", &self.fonts.semi) + s(62);
-        self.pill(&c, rect(hero.right - s(168) - bw, y0 + s(33), bw, s(38)), "\u{E719}", "Chrome Web Store", Hit::Ext(0, SHOP), false);
+        self.pill(&c, rect(hero.right - bw, y0 + s(33), bw, s(38)), "\u{E719}", "Chrome Web Store", Hit::Ext(0, SHOP), false);
         // Harus ada di sini: ikon puzzle di toolbar baru muncul setelah ada ekstensi terpasang.
         if !self.private {
-            let right = hero.right - s(180) - bw;
+            let right = hero.right - s(10) - bw;
             let lw = c.text_width(tr("Muat ekstensi"), &self.fonts.semi) + s(62);
             if right - lw > x + s(290) {
                 self.pill(&c, rect(right - lw, y0 + s(33), lw, s(38)), "\u{E8E5}", "Muat ekstensi", Hit::Ext(0, LOAD), false);
@@ -573,15 +571,18 @@ impl App {
             let m = if self.private { "Ekstensi tidak berjalan di jendela privat." } else { "Belum ada ekstensi. Buka Chrome Web Store, pilih satu, lalu klik Pasang di Lavaro." };
             self.empty(&c, rect(x, y1, w, s(160)), "\u{EA86}", tr(m));
         }
+        if !list.is_empty() {
+            self.sheet(&c, &rect(x, y1, w, list.len() as i32 * rh));
+        }
         for (at, i) in list.into_iter().enumerate() {
-            let r = rect(x, y1 + at as i32 * rh, w, rh - s(10));
+            let r = rect(x, y1 + at as i32 * rh, w, rh);
             if r.top > area.bottom {
                 break;
             }
-            if r.bottom < area.top {
+            if r.bottom < 0 {
                 continue;
             }
-            self.card(&c, &r, 0.0);
+            self.hairline(&c, x + s(70), r.right - s(18), r.top);
             let (on, name, about, more) = {
                 let e = &self.exts[i];
                 (e.on, format!("{}  {}", e.info.name, e.info.version), e.info.about.clone(), !e.info.options.is_empty())
@@ -593,12 +594,8 @@ impl App {
             }
             let mut end = r.right - s(18);
             let t = rect(end - s(46), cy - s(13), s(46), s(26));
-            if on {
-                c.round2(&t, s(13), ga, gb);
-            } else {
-                c.round(&t, s(13), op(lerp(k.hover, k.dim, 0.35)));
-            }
-            c.round(&rect(t.left + if on { s(23) } else { s(3) }, t.top + s(3), s(20), s(20)), s(10), 0xffff_ffff);
+            self.switch(&c, t, on as u8 as f32);
+            self.lit(&c, &t, s(13), Hit::Ext(i, SWITCH));
             self.hits.push((inset(&t, -s(6)), Hit::Ext(i, SWITCH)));
             end = t.left - s(12);
             self.button(&c, rect(end - s(34), cy - s(17), s(34), s(34)), "\u{E74D}", Hit::Ext(i, REMOVE), true, Some(k.dim));
