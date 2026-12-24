@@ -29,7 +29,7 @@ A light, warm web browser for Windows, written in Rust.
 
 ## Description
 
-Lavaro is a light web browser with its own fire. The app is about 1.4 MB, and the volcano on your home page glows with the memory you use.
+Lavaro is a light web browser with its own fire. The app is about 1.5 MB, and the volcano on your home page glows with the memory you use.
 
 - Living Crater: a home page volcano that follows memory use and the time of day
 - Ember tab: a private tab that closes itself, with its history and cookies, after 5 to 60 minutes
