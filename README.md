@@ -9,9 +9,18 @@
   &nbsp;·&nbsp; <a href="#contributing">Contributing</a>
 </p>
 
-Lavaro is a free, lightweight web browser for Windows. The whole app — window, tabs, menus, settings, home page — is native Rust, about 1.4 MB. Web pages are rendered by Microsoft's WebView2 (Chromium), which Windows 11 already includes, and the web engine only starts when you open a website.
+Lavaro is a free, lightweight web browser for Windows. The whole app — window, tabs, menus, settings, home page — is native Rust, about 1.5 MB. Web pages are rendered by Microsoft's WebView2 (Chromium), which Windows 11 already includes, and the web engine only starts when you open a website.
 
 Lavaro is based on [Madify](https://github.com/madriztra/Madify) by madriztra. It is a separate project and is not affiliated with the original.
+
+## Screenshots
+
+<p align="center"><img src="store/screenshots/home.png" width="860" alt="Lavaro home page with the Crater wallpaper, a clock and search panel, and bookmark shortcuts"></p>
+
+| | |
+| --- | --- |
+| <img src="store/screenshots/themes.png" alt="Appearance settings in dark mode with theme colors and wallpapers"><br>Themes and wallpapers | <img src="store/screenshots/light.png" alt="Appearance settings in light mode with the Sapphire theme"><br>Light mode |
+| <img src="store/screenshots/downloads.png" alt="Downloads page with a file in progress and Pause and Cancel buttons"><br>Downloads | <img src="store/screenshots/dns.png" alt="DNS settings with Cloudflare selected"><br>DNS choices |
 
 ## Build
 
