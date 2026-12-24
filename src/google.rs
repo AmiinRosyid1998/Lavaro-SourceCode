@@ -1,6 +1,7 @@
 //! Login Google (OAuth 2.0 untuk aplikasi desktop, dengan PKCE).
 //! Login dibuka di browser bawaan pengguna, karena Google menolak login dari browser tertanam.
-//! Token hanya dipakai sekali untuk mengambil profil, lalu dibuang; tidak pernah ditulis ke disk.
+//! Access token hanya dipakai di memori dan tidak pernah ditulis ke disk. Refresh token hanya diminta bila
+//! sinkronisasi Drive dinyalakan, dan disimpan terenkripsi dengan DPAPI (lihat `save_refresh` di `sync.rs`).
 use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
 use std::io::{Read, Write};

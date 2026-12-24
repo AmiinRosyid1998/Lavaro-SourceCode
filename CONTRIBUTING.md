@@ -19,7 +19,7 @@ For anything larger than a small fix, open an [issue](https://github.com/madrizt
 
 ## Translations
 
-Interface text lives in `assets/lang.txt`, one line per string as `id|en|es|zh` (Indonesian, English, Spanish, Chinese). Keep the number of `{}` placeholders the same across all four columns — the tests check this.
+Interface text lives in `assets/lang.txt`, one line per string as `id|en|es|zh|ar` (Indonesian, English, Spanish, Chinese, Arabic). Keep the number of `{}` placeholders the same across all five columns — the tests check this.
 
 ## Security
 

@@ -29,7 +29,7 @@ A light, warm web browser for Windows, written in Rust.
 
 ## Description
 
-Madify is a light web browser with its own fire. The app is under 1 MB, and the volcano on your home page glows with the memory you use.
+Madify is a light web browser with its own fire. The app is about 1.4 MB, and the volcano on your home page glows with the memory you use.
 
 - Living Crater: a home page volcano that follows memory use and the time of day
 - Ember tab: a private tab that closes itself, with its history and cookies, after 5 to 60 minutes
@@ -38,13 +38,15 @@ Madify is a light web browser with its own fire. The app is under 1 MB, and the 
 - Downloads with real speed, time left, pause, and resume
 - Encrypted DNS: Google, Cloudflare, Quad9, AdGuard, OpenDNS, CleanBrowsing, or your own server
 - Blocking for common third-party ad networks and trackers
-- English, Indonesia, Español, and 中文
+- Extensions from the Chrome Web Store
+- Optional sync of bookmarks, history, and settings through your own Google Drive
+- English, Indonesia, Español, 中文, and العربية
 
-Web pages are displayed by Microsoft WebView2. Chrome extensions and sync are not available.
+Web pages are displayed by Microsoft WebView2. Some Chrome extensions may not work.
 
 ## Deskripsi (Indonesia)
 
-Madify adalah browser ringan dengan apinya sendiri. Aplikasinya di bawah 1 MB, dan gunung api di beranda menyala sesuai memori yang kamu pakai.
+Madify adalah browser ringan dengan apinya sendiri. Aplikasinya sekitar 1,4 MB, dan gunung api di beranda menyala sesuai memori yang kamu pakai.
 
 - Kawah Hidup: gunung api di beranda yang mengikuti memori dan jam
 - Tab Bara: tab privat yang menutup sendiri beserta riwayat dan cookie-nya setelah 5 sampai 60 menit
@@ -53,9 +55,11 @@ Madify adalah browser ringan dengan apinya sendiri. Aplikasinya di bawah 1 MB, d
 - Unduhan dengan kecepatan asli, sisa waktu, jeda, dan lanjutkan
 - DNS terenkripsi: Google, Cloudflare, Quad9, AdGuard, OpenDNS, CleanBrowsing, atau server sendiri
 - Pemblokiran jaringan iklan dan pelacak pihak ketiga yang umum
-- English, Indonesia, Español, dan 中文
+- Ekstensi dari Chrome Web Store
+- Sinkronisasi bookmark, riwayat, dan pengaturan lewat Google Drive milikmu sendiri (opsional)
+- English, Indonesia, Español, 中文, dan العربية
 
-Halaman web ditampilkan oleh Microsoft WebView2. Ekstensi Chrome dan sinkronisasi belum tersedia.
+Halaman web ditampilkan oleh Microsoft WebView2. Sebagian ekstensi Chrome mungkin tidak berfungsi.
 
 ## Search terms
 
