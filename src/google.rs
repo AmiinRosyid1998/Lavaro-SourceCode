@@ -57,7 +57,7 @@ fn b64url(b: &[u8]) -> String {
     out
 }
 
-fn random() -> Result<String, String> {
+pub fn random() -> Result<String, String> {
     let mut b = [0u8; 32];
     match unsafe { BCryptGenRandom(None, &mut b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.is_ok() {
         true => Ok(b64url(&b)),
@@ -113,6 +113,14 @@ pub fn http(method: &str, url: &str, headers: &str, body: &[u8]) -> Result<Vec<u
 }
 
 pub fn http_max(method: &str, url: &str, headers: &str, body: &[u8], max: usize) -> Result<Vec<u8>, String> {
+    match request(method, url, headers, body, max, true)? {
+        (200, _, out) => Ok(out),
+        (code, ..) => Err(format!("HTTP {code}")),
+    }
+}
+
+/// Satu permintaan: (kode, alamat pengalihan, isi). Tanpa `follow`, pengalihan tidak diikuti.
+pub fn request(method: &str, url: &str, headers: &str, body: &[u8], max: usize, follow: bool) -> Result<(u32, String, Vec<u8>), String> {
     let (scheme, rest) = url.split_once("://").ok_or("alamat")?;
     let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
     let tls = scheme == "https";
@@ -133,6 +141,9 @@ pub fn http_max(method: &str, url: &str, headers: &str, body: &[u8], max: usize)
         if r.0.is_null() {
             return Err("koneksi".into());
         }
+        if !follow {
+            WinHttpSetOption(Some(r.0 as _), WINHTTP_OPTION_REDIRECT_POLICY, Some(&WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_le_bytes())).map_err(e)?;
+        }
         let h: Vec<u16> = headers.encode_utf16().collect();
         let data = (!body.is_empty()).then_some(body.as_ptr() as *const c_void);
         WinHttpSendRequest(r.0, (!h.is_empty()).then_some(&h[..]), data, body.len() as u32, body.len() as u32, 0).map_err(e)?;
@@ -143,6 +154,14 @@ pub fn http_max(method: &str, url: &str, headers: &str, body: &[u8], max: usize)
             Some(&mut code as *mut _ as *mut _), &mut n, std::ptr::null_mut(),
         )
         .map_err(e)?;
+        let mut to = String::new();
+        if !follow && (300..400).contains(&code) {
+            let mut w = [0u16; 2048];
+            let mut n = size_of_val(&w) as u32;
+            if WinHttpQueryHeaders(r.0, WINHTTP_QUERY_LOCATION, PCWSTR::null(), Some(w.as_mut_ptr() as *mut _), &mut n, std::ptr::null_mut()).is_ok() {
+                to = String::from_utf16_lossy(&w[..n as usize / 2]);
+            }
+        }
         let mut out = Vec::new();
         let mut buf = [0u8; 8192];
         loop {
@@ -156,10 +175,7 @@ pub fn http_max(method: &str, url: &str, headers: &str, body: &[u8], max: usize)
                 return Err("jawaban terlalu besar".into());
             }
         }
-        if code != 200 {
-            return Err(format!("HTTP {code}"));
-        }
-        Ok(out)
+        Ok((code, to, out))
     }
 }
 

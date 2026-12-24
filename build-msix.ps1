@@ -15,6 +15,8 @@ $work = 'dist\msix'
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory "$work\Assets" | Out-Null
 Copy-Item dist\Lavaro.exe $work
+Copy-Item LICENSE "$work\LICENSE.txt"
+Copy-Item THIRD-PARTY-NOTICES.txt $work
 
 Add-Type -AssemblyName System.Drawing
 $icon = [Drawing.Image]::FromFile("$PSScriptRoot\assets\icon.png")

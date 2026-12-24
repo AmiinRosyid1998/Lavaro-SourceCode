@@ -236,7 +236,7 @@ Terapkan|Apply|Aplicar|应用|تطبيق
 DNS bawaan sistem dipakai|Using the system DNS|Usando el DNS del sistema|正在使用系统 DNS|يُستخدم DNS الخاص بالنظام
 DNS pilihanmu dipakai|Using your chosen DNS|Usando el DNS que elegiste|正在使用你选择的 DNS|يُستخدم DNS الذي اخترته
 DNS Windows kamu tidak diubah|Your Windows DNS is not changed|No se cambia el DNS de Windows|不会更改 Windows 的 DNS|لم يتغير DNS في Windows
-Terenkripsi, dan hanya berlaku di Lavaro|Encrypted, and only inside Lavaro|Cifrado, y solo dentro de Lavaro|已加密，仅在 Lavaro 内生效|مشفّر، وداخل Lavaro فقط
+Terenkripsi untuk halaman web. Ikon bookmark dan pembaruan memakai DNS Windows|Encrypted for web pages. Bookmark icons and updates use Windows DNS|Cifrado para páginas web. Los iconos de marcadores y las actualizaciones usan el DNS de Windows|网页已加密。书签图标和更新使用 Windows DNS|مشفّر لصفحات الويب. أيقونات الإشارات والتحديثات تستخدم DNS الخاص بـ Windows
 Tunggu unduhan selesai dulu, lalu coba lagi.|Wait for the downloads to finish, then try again.|Espera a que terminen las descargas e inténtalo de nuevo.|请等待下载完成后再试。|انتظر حتى تنتهي التنزيلات ثم حاول مرة أخرى.
 Alamat ini tidak ditemukan|This address was not found|No se encontró esta dirección|找不到此网址|لم يُعثر على هذا العنوان
 Periksa ejaannya, koneksi internet, atau pilihan DNS|Check the spelling, your connection, or your DNS choice|Revisa la ortografía, la conexión o el DNS|请检查拼写、网络连接或 DNS 设置|تحقق من الكتابة أو الاتصال أو اختيار DNS
@@ -311,6 +311,19 @@ Ekstensi ini tidak meminta izin khusus.|This extension asks for no special permi
 Membaca dan mengubah isi semua situs yang kamu buka|Read and change content on every site you open|Leer y cambiar el contenido de todos los sitios que abras|读取和更改你打开的所有网站的内容|قراءة وتغيير محتوى كل المواقع التي تفتحها
 Membaca dan mengubah isi {}|Read and change content on {}|Leer y cambiar el contenido de {}|读取和更改 {} 的内容|قراءة وتغيير محتوى {}
 Melihat alamat yang kamu kunjungi|See the addresses you visit|Ver las direcciones que visitas|查看你访问的网址|رؤية العناوين التي تزورها
+Membaca dan mengubah cookie, termasuk status masuk di situs|Read and change cookies, including site sign-ins|Leer y cambiar cookies, incluidos los inicios de sesión|读取和更改 Cookie，包括网站登录状态|قراءة ملفات تعريف الارتباط وتغييرها، بما في ذلك تسجيل الدخول إلى المواقع
+Mengamati permintaan jaringan dari halaman|Observe network requests made by pages|Observar las solicitudes de red de las páginas|监视网页发出的网络请求|مراقبة طلبات الشبكة الصادرة من الصفحات
+Memblokir atau mengalihkan permintaan halaman|Block or redirect page requests|Bloquear o redirigir solicitudes de las páginas|拦截或重定向网页请求|حظر طلبات الصفحات أو إعادة توجيهها
+Membaca dan mengubah bookmark|Read and change bookmarks|Leer y cambiar los marcadores|读取和更改书签|قراءة الإشارات المرجعية وتغييرها
+Merekam isi tab atau layar|Record tab or screen content|Grabar el contenido de pestañas o de la pantalla|录制标签页或屏幕内容|تسجيل محتوى علامات التبويب أو الشاشة
+Mengetahui lokasimu|Know your location|Conocer tu ubicación|获取你的位置|معرفة موقعك
+Memakai identitas akunmu|Use your account identity|Usar la identidad de tu cuenta|使用你的账号身份|استخدام هوية حسابك
+Mengubah setelan privasi atau menghapus data penjelajahan|Change privacy settings or clear browsing data|Cambiar ajustes de privacidad o borrar datos de navegación|更改隐私设置或清除浏览数据|تغيير إعدادات الخصوصية أو مسح بيانات التصفح
+Izin lain: {}|Other permissions: {}|Otros permisos: {}|其他权限：{}|أذونات أخرى: {}
+Izin yang bisa diminta nanti: {}|Permissions it may ask for later: {}|Permisos que puede pedir más adelante: {}|以后可能请求的权限：{}|أذونات قد تطلبها لاحقًا: {}
+Akses situsnya diperluas oleh Lavaro, karena mesin webnya tidak bisa memintanya belakangan|Lavaro widened its site access, because the web engine cannot ask for it later|Lavaro amplió su acceso a sitios, porque el motor web no puede pedirlo más tarde|Lavaro 扩大了它的网站访问权限，因为网页引擎无法在之后再请求|وسّع Lavaro وصولها إلى المواقع لأن محرك الويب لا يستطيع طلبه لاحقًا
+Lisensi|Licenses|Licencias|许可证|التراخيص
+Lisensi Lavaro dan komponen di dalamnya|Licenses for Lavaro and its components|Licencias de Lavaro y sus componentes|Lavaro 及其组件的许可证|تراخيص Lavaro ومكوناته
 Mengatur unduhan|Manage downloads|Gestionar las descargas|管理下载内容|إدارة التنزيلات
 Membaca papan klip|Read the clipboard|Leer el portapapeles|读取剪贴板|قراءة الحافظة
 Mengendalikan koneksi atau halaman|Control your connection or pages|Controlar la conexión o las páginas|控制你的连接或页面|التحكم في الاتصال أو الصفحات

@@ -1,6 +1,7 @@
 //! Ekstensi dari Chrome Web Store: unduh paketnya, cocokkan pemiliknya, bongkar, dan baca manifestnya.
 use crate::google::{http_max, sha256};
 use crate::lang::{tr, trf};
+use crate::sign::{verify, Kind};
 use serde_json::Value;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -116,7 +117,7 @@ fn id_of(key: &[u8]) -> String {
 }
 
 /// Pisahkan paket CRX3 menjadi kunci publik pemiliknya dan arsip ZIP-nya.
-/// Paket yang kuncinya bukan milik `id` ditolak.
+/// Paket yang kuncinya bukan milik `id`, atau yang salah satu tanda tangannya tidak sah, ditolak.
 fn split<'a>(raw: &'a [u8], id: &str) -> Option<(&'a [u8], &'a [u8])> {
     let num = |at: usize| Some(u32::from_le_bytes(raw.get(at..at + 4)?.try_into().ok()?) as usize);
     if !raw.starts_with(b"Cr24") || num(4)? != 3 {
@@ -124,11 +125,31 @@ fn split<'a>(raw: &'a [u8], id: &str) -> Option<(&'a [u8], &'a [u8])> {
     }
     let end = num(8)?.checked_add(12)?;
     let (head, zip) = (raw.get(12..end)?, raw.get(end..)?);
-    let key = fields(head)?.into_iter().filter(|f| f.0 == 2 || f.0 == 3).find_map(|(_, proof)| {
-        let key = fields(proof)?.into_iter().find(|f| f.0 == 1)?.1;
-        (id_of(key) == id).then_some(key)
-    })?;
-    zip.starts_with(b"PK").then_some((key, zip))
+    if !zip.starts_with(b"PK") || header_id(raw)? != id {
+        return None;
+    }
+    let all = fields(head)?;
+    let signed = all.iter().find(|f| f.0 == 10000)?.1;
+    let size = (signed.len() as u32).to_le_bytes();
+    let mut owner = None;
+    for (kind, proof) in all {
+        let kind = match kind {
+            2 => Kind::Rsa,
+            3 => Kind::Ecdsa,
+            _ => continue,
+        };
+        let proof = fields(proof)?;
+        let part = |n: u64| proof.iter().find(|f| f.0 == n).map(|f| f.1);
+        let (key, sig) = (part(1)?, part(2)?);
+        // Seperti di Chrome: semua tanda tangan harus sah, bukan hanya milik pemiliknya.
+        if !verify(kind, key, &[b"CRX3 SignedData\0", &size, signed, zip], sig) {
+            return None;
+        }
+        if id_of(key) == id {
+            owner = Some(key);
+        }
+    }
+    Some((owner?, zip))
 }
 
 fn b64(b: &[u8]) -> String {
@@ -143,7 +164,7 @@ fn b64(b: &[u8]) -> String {
     out
 }
 
-fn unb64(s: &str) -> Option<Vec<u8>> {
+pub fn unb64(s: &str) -> Option<Vec<u8>> {
     let (mut out, mut acc, mut bits) = (vec![], 0u32, 0);
     for c in s.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=') {
         let v = match c {
@@ -224,20 +245,50 @@ fn access(wants: &[String]) -> Vec<String> {
         }
     }
     let has = |n: &[&str]| wants.iter().any(|w| n.contains(&w.as_str()));
+    let mut known = PLAIN.to_vec();
     for (names, line) in [
-        (&["tabs", "webNavigation", "history"][..], "Melihat alamat yang kamu kunjungi"),
-        (&["downloads"][..], "Mengatur unduhan"),
+        (&["tabs", "webNavigation", "history", "sessions", "topSites", "readingList"][..], "Melihat alamat yang kamu kunjungi"),
+        (&["cookies"][..], "Membaca dan mengubah cookie, termasuk status masuk di situs"),
+        (&["webRequest", "webRequestBlocking", "webRequestAuthProvider"][..], "Mengamati permintaan jaringan dari halaman"),
+        (&["declarativeNetRequest", "declarativeNetRequestWithHostAccess"][..], "Memblokir atau mengalihkan permintaan halaman"),
+        (&["bookmarks"][..], "Membaca dan mengubah bookmark"),
+        (&["tabCapture", "desktopCapture", "pageCapture"][..], "Merekam isi tab atau layar"),
+        (&["geolocation"][..], "Mengetahui lokasimu"),
+        (&["identity", "identity.email"][..], "Memakai identitas akunmu"),
+        (&["privacy", "contentSettings", "browsingData"][..], "Mengubah setelan privasi atau menghapus data penjelajahan"),
+        (&["downloads", "downloads.open"][..], "Mengatur unduhan"),
         (&["clipboardRead"][..], "Membaca papan klip"),
         (&["proxy", "debugger"][..], "Mengendalikan koneksi atau halaman"),
         (&["nativeMessaging"][..], "Berbicara dengan aplikasi lain di komputer ini"),
         (&["management"][..], "Mengatur ekstensi lain"),
         (&["userScripts"][..], "Menjalankan skrip tambahan yang kamu pasang di dalamnya"),
     ] {
+        known.extend(names);
         if has(names) {
             out.push(tr(line).into());
         }
     }
+    // Izin yang tidak dikenal ditampilkan apa adanya, supaya tidak ada yang lolos tanpa terlihat.
+    let rest: Vec<&str> = wants.iter().filter(|w| !host(w) && !known.contains(&w.as_str())).map(|w| w.as_str()).collect();
+    if !rest.is_empty() {
+        out.push(trf("Izin lain: {}", &[&brief(&rest)]));
+    }
     out
+}
+
+/// Izin yang tidak membuka data pengguna, jadi tidak perlu disebut.
+const PLAIN: &[&str] = &[
+    "activeTab", "alarms", "contextMenus", "declarativeContent", "declarativeNetRequestFeedback", "favicon", "gcm", "idle", "notifications", "offscreen", "power", "scripting", "sidePanel", "storage",
+    "tabGroups", "tts", "unlimitedStorage", "clipboardWrite",
+];
+
+/// Daftar nama dari manifest, dipotong supaya dialognya tidak bisa dibuat meluap.
+fn brief(names: &[&str]) -> String {
+    let mut s = names.iter().take(6).map(|n| n.chars().filter(|c| !c.is_control()).take(60).collect::<String>()).collect::<Vec<_>>().join(", ");
+    if names.len() > 6 {
+        s.push_str(", …");
+    }
+    s
 }
 
 /// Baca manifest ekstensi yang sudah dibongkar.
@@ -261,6 +312,12 @@ pub fn read(dir: &Path) -> Result<Info, String> {
         let p = page(all.first()?.1);
         (!p.is_empty()).then(|| dir.join(p))
     });
+    let mut access = access(&wants);
+    let mut later = list(&m["optional_permissions"]);
+    later.retain(|w| !wants.contains(w) && !PLAIN.contains(&w.as_str()));
+    if !later.is_empty() {
+        access.push(trf("Izin yang bisa diminta nanti: {}", &[&brief(&later.iter().map(|s| s.as_str()).collect::<Vec<_>>())]));
+    }
     let options = page(&m["options_ui"]["page"]);
     let popup = page(&m["action"]["default_popup"]);
     Ok(Info {
@@ -271,7 +328,7 @@ pub fn read(dir: &Path) -> Result<Info, String> {
         popup,
         options: if options.is_empty() { page(&m["options_page"]) } else { options },
         icon,
-        access: access(&wants),
+        access,
         worlds: if wants.iter().any(|w| w == "userScripts") { names(dir, &m) } else { Vec::new() },
         wants,
     })
@@ -567,12 +624,18 @@ fn settle(new: &Path, key: &[u8], wide: bool) -> Result<Info, String> {
     if let Some(o) = m.as_object_mut() {
         o.remove("update_url");
     }
+    let before = m["host_permissions"].clone();
     if wide {
         widen(&mut m);
     }
+    let widened = m["host_permissions"] != before;
     std::fs::write(&file, m.to_string()).map_err(e)?;
     adapt(new, false).map_err(e)?;
-    read(new)
+    let mut info = read(new)?;
+    if widened {
+        info.access.push(tr("Akses situsnya diperluas oleh Lavaro, karena mesin webnya tidak bisa memintanya belakangan").into());
+    }
+    Ok(info)
 }
 
 fn unpack(dir: &Path, id: &str, key: &[u8], zip: &[u8], wide: bool) -> Result<Info, String> {
@@ -664,21 +727,50 @@ mod tests {
 
     #[test]
     fn paket_crx() {
-        let key = b"kunci-publik";
-        let id: String = sha256(key)[..16].iter().flat_map(|b| [b >> 4, b & 15]).map(|n| (b'a' + n) as char).collect();
-        let mut proof = vec![0x0a, key.len() as u8];
-        proof.extend(key);
-        let mut head = vec![0x12, proof.len() as u8];
-        head.extend(&proof);
-        let mut raw = b"Cr24\x03\0\0\0".to_vec();
-        raw.extend((head.len() as u32).to_le_bytes());
-        raw.extend(&head);
-        raw.extend(b"PK isi");
-        assert_eq!(split(&raw, &id), Some((&key[..], &b"PK isi"[..])));
-        assert_eq!(split(&raw, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), None);
-        for n in 0..raw.len() - 6 {
-            assert_eq!(split(&raw[..n], &id), None);
+        use crate::sign::tests::{CRX, CRX_EC};
+        for pack in [CRX, CRX_EC] {
+            let raw = unb64(pack).unwrap();
+            let id = header_id(&raw).unwrap();
+            let (key, zip) = split(&raw, &id).unwrap();
+            assert_eq!((id_of(key), zip), (id.clone(), &b"PK isi"[..]));
+            assert_eq!(split(&raw, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), None);
+            // Satu bit yang berubah, atau paket yang terpotong, membuatnya ditolak. Pengecualiannya hanya cara
+            // penulisan kunci yang bukan pemilik: Windows membacanya longgar, dan isi serta id-nya tidak terpengaruh.
+            let other = fields(&raw[12..raw.len() - 6]).unwrap().into_iter().filter(|f| f.0 < 4).map(|f| fields(f.1).unwrap()[0].1).find(|k| *k != key).unwrap();
+            let at = other.as_ptr() as usize - raw.as_ptr() as usize;
+            for n in 0..raw.len() {
+                let mut bad = raw.clone();
+                bad[n] ^= 1;
+                match split(&bad, &id) {
+                    None => {}
+                    got => assert!((at..at + other.len()).contains(&n) && got == Some((key, zip)), "byte {n}"),
+                }
+                assert_eq!(split(&raw[..n], &id), None);
+            }
         }
+        // Kunci yang benar tanpa tanda tangan: dulu diterima.
+        let raw = unb64(CRX).unwrap();
+        let id = header_id(&raw).unwrap();
+        let field = |n: u64, b: &[u8]| {
+            let mut out = vec![];
+            for mut v in [n << 3 | 2, b.len() as u64] {
+                while v > 127 {
+                    out.push(v as u8 | 128);
+                    v >>= 7;
+                }
+                out.push(v as u8);
+            }
+            [&out[..], b].concat()
+        };
+        let head = &raw[12..raw.len() - 6];
+        let all = fields(head).unwrap();
+        let key = fields(all.iter().find(|f| f.0 == 2).unwrap().1).unwrap()[0].1;
+        let signed = all.iter().find(|f| f.0 == 10000).unwrap().1;
+        let build = |head: Vec<u8>| [&b"Cr24\x03\0\0\0"[..], &(head.len() as u32).to_le_bytes(), &head, b"PK isi"].concat();
+        assert_eq!(split(&build([field(2, &field(1, key)), field(10000, signed)].concat()), &id), None);
+        assert_eq!(split(&build(field(10000, signed)), &id), None);
+        // Penyusun paket di tes ini sendiri benar: header aslinya tetap diterima.
+        assert!(split(&build(all.iter().flat_map(|f| field(f.0, f.1)).collect()), &id).is_some());
         assert_eq!((b64(b"abcd"), b64(b"abc")), ("YWJjZA==".into(), "YWJj".into()));
     }
 
@@ -713,6 +805,7 @@ mod tests {
     #[test]
     fn izin_dan_versi() {
         let w = |v: &[&str]| access(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>()).len();
+        assert_eq!((w(&["cookies"]), w(&["webRequest", "bookmarks"]), w(&["izinBaru", "storage"]), w(&["tabCapture"])), (1, 2, 1, 1));
         assert_eq!((w(&["storage"]), w(&["<all_urls>", "*://*/*", "tabs"]), w(&["https://a.com/*"])), (0, 2, 1));
         assert_eq!(offered("<app><updatecheck codebase=\"x\" version=\"1.2\" status=\"ok\"/></app>"), Some("1.2"));
         assert_eq!(offered("<app><updatecheck status=\"noupdate\"/></app>"), None);
@@ -759,6 +852,25 @@ mod tests {
         assert!(agreed(&m) && !agreed(&serde_json::json!({})));
         let have = ["<all_urls>".to_string()];
         assert!(covered(&have, &"file:///*".into()) && !covered(&have, &"cookies".into()) && !covered(&[], &"https://a.com/*".into()));
+    }
+
+    #[test]
+    fn izin_nanti_dan_perluasan() {
+        let base = std::env::temp_dir().join(format!("lavaro-izin-{}", std::process::id()));
+        let (from, dir) = (base.join("kode"), base.join("data"));
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let load = |m: &str| {
+            std::fs::write(from.join("manifest.json"), m).unwrap();
+            open_folder(&dir, &from, &[]).unwrap().1.access
+        };
+        assert!(load(r#"{"manifest_version":3,"name":"A","version":"1","permissions":["storage"]}"#).is_empty());
+        let a = load(r#"{"manifest_version":3,"name":"A","version":"1","optional_permissions":["history","storage"]}"#);
+        assert!(a.len() == 1 && a[0].contains("history") && !a[0].contains("storage"));
+        // Akses situs asli tidak diberi catatan; yang diperluas diberi catatan.
+        assert_eq!(load(r#"{"manifest_version":3,"name":"A","version":"1","host_permissions":["<all_urls>"]}"#).len(), 1);
+        assert_eq!(load(r#"{"manifest_version":3,"name":"A","version":"1","permissions":["activeTab","scripting"]}"#).len(), 2);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

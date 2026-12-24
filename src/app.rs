@@ -347,6 +347,8 @@ struct Tab {
     /// Halamannya sedang tampil dalam terjemahan, atau masih diterjemahkan.
     translated: bool,
     translating: bool,
+    /// Situs yang terjemahannya diminta pengguna di tab ini. Halaman lain tidak boleh memakai penerjemah.
+    tr_site: String,
     /// Berapa detak lagi sampai sisa memori pemuatan halaman dibersihkan; 0 = tidak ada.
     tidy: u8,
     tidied: Option<Instant>,
@@ -944,7 +946,7 @@ impl App {
             icon: self.icons.get(host_of(url)).cloned(),
             view: None, creating: false, shown: false, err: None, loading: false, back: false, fwd: false,
             audio: false, muted: false, downloads: 0, seen: Instant::now(), pip: false, burn: None, pinned: false, group: 0,
-            translated: false, translating: false, tidy: 0, tidied: None,
+            translated: false, translating: false, tr_site: String::new(), tidy: 0, tidied: None,
         });
         self.tabs.len() - 1
     }
@@ -1075,6 +1077,15 @@ impl App {
     }
 
     /// Tanya versi baru sesaat setelah dibuka, lalu tiap enam jam.
+    /// Terjemahan halaman harus diminta pengguna di situs itu; terjemahan cepat harus dinyalakan di menu.
+    fn may_translate(&self, id: u64, kind: &serde_json::Value) -> bool {
+        match kind.as_str() {
+            Some("batch") => self.index(id).is_some_and(|i| !self.tabs[i].tr_site.is_empty() && self.tabs[i].tr_site == host_of(&self.tabs[i].url)),
+            Some("quick") => self.set.tr_quick,
+            _ => false,
+        }
+    }
+
     fn ask_update(&mut self) {
         let due = self.asked.is_none_or(|t| t.elapsed() > Duration::from_secs(6 * 3600));
         // Versi Store diperbarui oleh Microsoft Store.
@@ -1097,7 +1108,7 @@ impl App {
         let dir = std::env::temp_dir().join("Lavaro-Update");
         self.update_job(move || {
             Some(match update::fetch(&n, &dir) {
-                Ok(f) => update::Msg::Ready(f),
+                Ok(f) => update::Msg::Ready(n, f),
                 Err(e) => update::Msg::Failed(e),
             })
         });
@@ -1108,10 +1119,10 @@ impl App {
         let fail = |e: String| Modal::Msg(format!("{}\n\n{e}", tr("Pembaruan gagal. Coba lagi nanti.")));
         match m {
             update::Msg::News(n) => self.news = Some(n),
-            update::Msg::Ready(setup) => {
+            update::Msg::Ready(n, setup) => {
                 // Installer menunggu Lavaro tertutup, mengganti exe ini, lalu membukanya lagi.
                 self.fetching = false;
-                let r = std::env::current_exe().and_then(|e| std::process::Command::new(setup).arg("--update").arg(e).spawn());
+                let r = std::env::current_exe().and_then(|e| update::launch(&n, &setup, &e));
                 match r {
                     Ok(_) => self.handle(Ev::ForceQuit),
                     Err(e) => self.modals.push(fail(e.to_string())),
@@ -1777,7 +1788,7 @@ impl App {
                         self.tabs[i].translated = v["on"] == true;
                         self.tabs[i].translating = v["busy"] == true;
                     }
-                } else {
+                } else if self.may_translate(id, &v["kind"]) {
                     let (tx, hwnd) = (self.tr_tx.clone(), self.hwnd.0 as isize);
                     std::thread::spawn(move || {
                         if let Some(reply) = crate::translate::handle_req(&raw) {
@@ -1797,9 +1808,12 @@ impl App {
                 paint = false;
             }
             Ev::TrPage => {
-                let t = &self.tabs[self.active];
+                let t = &mut self.tabs[self.active];
                 match &t.view {
-                    Some(v) if t.page == Page::Web && t.url.starts_with("http") => v.translate_page(&self.set.tr_lang),
+                    Some(v) if t.page == Page::Web && t.url.starts_with("http") => {
+                        t.tr_site = host_of(&t.url).into();
+                        v.translate_page(&self.set.tr_lang)
+                    }
                     _ => self.modals.push(Modal::Msg(tr("Buka halaman web dulu untuk memakai fitur ini.").into())),
                 }
             }

@@ -1338,6 +1338,8 @@ impl App {
                     self.toggle_row(&c, row(y), "\u{E895}", "Beri tahu versi baru", "Lavaro menanyakan rilis terbaru ke GitHub", 4);
                     y += rh + gap;
                 }
+                self.button_row(&c, row(y), "\u{E8A5}", "Lisensi", "Lisensi Lavaro dan komponen di dalamnya", "Buka", 14, false);
+                y += rh + gap;
                 self.button_row(&c, row(y), "\u{E768}", "Putar ulang sambutan", "Animasi pembuka dan pilihan awal", "Putar", 6, false);
                 y += rh + gap;
             }
@@ -1583,7 +1585,7 @@ impl App {
         if self.env.is_some() && engine::dns_active() != self.dns_url() {
             self.button_row(c, r, "\u{E72C}", "Terapkan sekarang", "Semua halaman yang terbuka akan dimuat ulang", "Terapkan", 7, true);
         } else {
-            let safe = if self.set.dns == 0 { "DNS Windows kamu tidak diubah" } else { "Terenkripsi, dan hanya berlaku di Lavaro" };
+            let safe = if self.set.dns == 0 { "DNS Windows kamu tidak diubah" } else { "Terenkripsi untuk halaman web. Ikon bookmark dan pembaruan memakai DNS Windows" };
             let t = if self.set.dns == 0 { "DNS bawaan sistem dipakai" } else { "DNS pilihanmu dipakai" };
             self.row_card(c, r, "\u{E72E}", t, safe, r.right - s(18), 0.0);
         }
@@ -1723,6 +1725,13 @@ impl App {
                 2 => self.open_page(Page::Memory),
                 3 => {
                     let _ = std::process::Command::new("explorer.exe").arg(&self.dir).spawn();
+                }
+                14 => {
+                    let file = self.dir.join("LISENSI.txt");
+                    let text = concat!(include_str!("../LICENSE"), "\n\n", include_str!("../THIRD-PARTY-NOTICES.txt"));
+                    if std::fs::write(&file, text).is_ok() {
+                        let _ = std::process::Command::new("explorer.exe").arg(&file).spawn();
+                    }
                 }
                 4 => self.command(Cmd::Burn),
                 6 => self.intro_start(),

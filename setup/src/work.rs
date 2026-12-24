@@ -9,6 +9,7 @@ use windows::Win32::System::Registry::*;
 use windows::Win32::UI::Shell::*;
 
 static APP: &[u8] = include_bytes!("../../dist/Lavaro.exe");
+static LICENSE: &str = concat!(include_str!("../../LICENSE"), "\n\n", include_str!("../../THIRD-PARTY-NOTICES.txt"));
 const KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Lavaro");
 const HIDDEN: u32 = 0x0800_0000; // CREATE_NO_WINDOW
 
@@ -120,6 +121,7 @@ pub fn install(desktop: bool, start: bool, lang: usize, step: impl Fn(f32)) -> R
     }
     step(0.2);
     put(&exe)?;
+    std::fs::write(dir.join("LICENSES.txt"), LICENSE).map_err(|e| e.to_string())?;
     step(0.6);
     let un = dir.join("Uninstall.exe");
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -167,6 +169,7 @@ pub fn update(exe: &Path, step: impl Fn(f32)) -> Result<PathBuf, String> {
     step(0.8);
     if exe == home().join("Lavaro.exe") {
         let _ = std::env::current_exe().and_then(|me| std::fs::copy(me, home().join("Uninstall.exe")));
+        let _ = std::fs::write(home().join("LICENSES.txt"), LICENSE);
         set(w!("DisplayVersion"), env!("CARGO_PKG_VERSION"));
     }
     step(1.0);
@@ -185,6 +188,7 @@ pub fn uninstall(with_data: bool, step: impl Fn(f32)) -> Result<PathBuf, String>
         _ => Ok(()),
     };
     gone(&exe)?;
+    gone(&dir.join("LICENSES.txt"))?;
     step(0.3);
     let un = dir.join("Uninstall.exe");
     if std::env::current_exe().is_ok_and(|me| me == un) {

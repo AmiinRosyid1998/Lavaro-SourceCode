@@ -11,6 +11,7 @@ mod inspeksi;
 mod lang;
 mod scene;
 mod shell;
+mod sign;
 mod store;
 mod translate;
 mod update;
