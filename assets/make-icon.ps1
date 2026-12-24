@@ -1,11 +1,12 @@
-# Draws the Lavaro flame mark (no background tile, fully transparent) and writes icon.png (512)
-# and lavaro.ico (all Windows sizes).
+# Draws the Lavaro volcano mark (no background tile, fully transparent) and writes icon.png and logo.png (512)
+# and lavaro.ico (all Windows sizes). The same shapes are drawn by Canvas::logo in src/gfx.rs.
 Add-Type -AssemblyName System.Drawing
 $dir = $PSScriptRoot
 function C($h, $a = 255) { [Drawing.Color]::FromArgb($a, [Convert]::ToInt32($h.Substring(0,2),16), [Convert]::ToInt32($h.Substring(2,2),16), [Convert]::ToInt32($h.Substring(4,2),16)) }
-$L = 12,96,0,66,20,48,27,16,41,32,47,50,58,63,57,73,54,80,49,87,42,80,37,72,34,63,27,73,26,84,31,96,25,96,18,96,12,96
-$R = 49,87,42,60,66,38,61,3,86,22,104,60,88,96,82,96,75,96,69,96,74,84,74,73,68,62,63,72,57,80,49,87,49,87,49,87,49,87
-function Flame($pts, $x, $y, $k) {
+$Mountain = 4,92,17,84,24,68,30,51,40,57,60,57,70,51,76,68,83,84,96,92,98,94,96,96,93,96,65,96,35,96,7,96,4,96,2,94,4,92
+# Fire from the crater, and lava that bends to the right like an L.
+$Lava = 35,54,27,44,27,33,35,21,37,29,40,33,44,34,43,22,47,11,58,3,56,14,60,20,63,27,65,31,65,34,64,37,68,35,70,31,70,26,76,37,74,47,65,54,59,59,57,62,58,68,59,76,69,79,82,83,90,86,88,91,80,91,60,92,44,90,42,75,41,66,42,60,35,54
+function Shape($pts, $x, $y, $k) {
   $p = New-Object Drawing.Drawing2D.GraphicsPath
   $a = for ($i = 0; $i -lt $pts.Count; $i += 2) { New-Object Drawing.PointF (($x + $pts[$i] * $k), ($y + $pts[$i+1] * $k)) }
   $p.AddBeziers([Drawing.PointF[]]$a); $p.CloseFigure(); $p
@@ -16,17 +17,14 @@ function Round($x, $y, $w, $r) {
   $p.AddArc($x+$w-$d, $y+$w-$d, $d, $d, 0, 90); $p.AddArc($x, $y+$w-$d, $d, $d, 90, 90); $p.CloseFigure(); $p
 }
 function Lin($y0, $y1, $a, $b) { New-Object Drawing.Drawing2D.LinearGradientBrush ((New-Object Drawing.PointF 0,$y0), (New-Object Drawing.PointF 0,$y1), $a, $b) }
-function Icon($size) {
+function Icon($size, [switch]$Tight) {
   $n = 1024; $small = $size -le 32
   $b = New-Object Drawing.Bitmap $n, $n; $g = [Drawing.Graphics]::FromImage($b); $g.SmoothingMode = 'AntiAlias'
-  # Latar dibiarkan transparan: hanya api, tanpa kotak.
-  $k = if ($small) { 9.4 } else { 7.6 }
-  $x = 512 - 47.6 * $k; $y = 512 - 50.5 * $k
-  if (-not $small) {
-    foreach ($q in 26, 18, 10) { foreach ($pts in $L, $R) { $pen = New-Object Drawing.Pen (C 'ff7a2f' 26), $q; $pen.LineJoin = 'Round'; $g.DrawPath($pen, (Flame $pts $x $y $k)) } }
-  }
-  $g.FillPath((Lin ($y+15*$k) ($y+97*$k) (C 'ff8a3a') (C 'd0155f')), (Flame $L $x $y $k))
-  $g.FillPath((Lin ($y+2*$k) ($y+97*$k) (C 'ffe27a') (C 'ff4b2b')), (Flame $R $x $y $k))
+  # Latar dibiarkan transparan: hanya gunungnya, tanpa kotak.
+  $k = if ($small -or $Tight) { 10.2 } else { 8.6 }
+  $x = 512 - 50 * $k; $y = 512 - 49.5 * $k
+  $g.FillPath((Lin ($y+50*$k) ($y+97*$k) (C 'f0384f') (C '8e1463')), (Shape $Mountain $x $y $k))
+  $g.FillPath((Lin ($y+2*$k) ($y+92*$k) (C 'ffe05a') (C 'ff5a2b')), (Shape $Lava $x $y $k))
   # turunkan setengah demi setengah supaya tepi tetap halus
   $cur = $b
   while ($cur.Width -gt $size) {
@@ -37,6 +35,7 @@ function Icon($size) {
   $cur
 }
 (Icon 512).Save("$dir\icon.png", [Drawing.Imaging.ImageFormat]::Png)
+(Icon 512 -Tight).Save("$dir\logo.png", [Drawing.Imaging.ImageFormat]::Png)
 $sizes = 16, 20, 24, 32, 40, 48, 64, 128, 256
 $png = foreach ($s in $sizes) { $ms = New-Object IO.MemoryStream; (Icon $s).Save($ms, [Drawing.Imaging.ImageFormat]::Png); , $ms.ToArray() }
 $out = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter $out
