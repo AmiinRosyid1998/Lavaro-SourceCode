@@ -9,9 +9,10 @@ fn banding_versi() {
 
 #[test]
 fn sumber_rilis() {
-    let (api, trusted) = source().unwrap();
-    assert_eq!(api, "https://api.github.com/repos/madriztra/Madify/releases/latest");
-    assert_eq!(trusted, "https://github.com/madriztra/Madify/releases/download/");
+    assert!(releases("").is_none());
+    let (api, trusted) = releases("https://github.com/contoh/Lavaro/").unwrap();
+    assert_eq!(api, "https://api.github.com/repos/contoh/Lavaro/releases/latest");
+    assert_eq!(trusted, "https://github.com/contoh/Lavaro/releases/download/");
 }
 
 /// Server tiruan menggantikan GitHub: sidik cocok diterima, sidik salah dan alamat asing ditolak.
@@ -21,7 +22,7 @@ fn unduh_dan_cocokkan_sidik() {
     let base = format!("http://{}/", srv.local_addr().unwrap());
     let good: String = sha256(b"ISI INSTALLER").iter().map(|b| format!("{b:02X}")).collect();
     let json = |sha: &str, host: &str| {
-        format!(r#"{{"tag_name":"v9.1.0","assets":[{{"name":"Madify-Setup.exe","browser_download_url":"{host}setup","digest":"sha256:{sha}"}}]}}"#)
+        format!(r#"{{"tag_name":"v9.1.0","assets":[{{"name":"Lavaro-Setup.exe","browser_download_url":"{host}setup","digest":"sha256:{sha}"}}]}}"#)
     };
     let pages = [json(&good, &base), json(&"0".repeat(64), &base), json(&good, "http://lain.test/")];
     std::thread::spawn(move || {
@@ -37,7 +38,7 @@ fn unduh_dan_cocokkan_sidik() {
             write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
         }
     });
-    let dir = std::env::temp_dir().join(format!("madify-uji-update-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lavaro-uji-update-{}", std::process::id()));
     let n = check(&format!("{base}0"), &base).unwrap();
     assert_eq!(n.version, "9.1.0");
     let f = fetch(&n, &dir).unwrap();

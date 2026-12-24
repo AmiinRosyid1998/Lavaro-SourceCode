@@ -19,7 +19,7 @@ struct Saved {
     /// Ikonnya tampil di toolbar atas. Ekstensi lama (tanpa field ini) ikut tampil.
     #[serde(default = "yes")]
     pin: bool,
-    /// Lihat `Ext::stale`. Disimpan supaya tidak hilang bila Madify ditutup sebelum ada situs dibuka.
+    /// Lihat `Ext::stale`. Disimpan supaya tidak hilang bila Lavaro ditutup sebelum ada situs dibuka.
     #[serde(default)]
     stale: bool,
 }
@@ -315,7 +315,7 @@ impl App {
     }
 
     /// Unduh dan siapkan sebuah ekstensi lewat jalur internal (bukan unduhan berkas).
-    /// Dipakai tombol "Pasang di Madify" dan saat paket `.crx` dicegat dari unduhan.
+    /// Dipakai tombol "Pasang di Lavaro" dan saat paket `.crx` dicegat dari unduhan.
     pub(super) fn fetch_ext(&mut self, id: String) {
         if self.private || self.live_exts().any(|(_, e)| e.id == id) {
             return self.open_page(Page::Extensions);
@@ -427,7 +427,7 @@ impl App {
         let Some(e) = self.exts.iter().find(|e| e.id == id && !e.gone) else { return };
         // Tanpa popup: halaman tersembunyi ini hanya meneruskan kliknya ke ekstensi.
         let click = e.info.click;
-        let page = if click { "madify-klik.html" } else if e.info.popup.is_empty() { &e.info.options } else { &e.info.popup };
+        let page = if click { "lavaro-klik.html" } else if e.info.popup.is_empty() { &e.info.options } else { &e.info.popup };
         if page.is_empty() || !e.on {
             return self.open_page(Page::Extensions);
         }
@@ -532,7 +532,7 @@ impl App {
         } else if self.ext_busy.is_some() {
             "Mengunduh…"
         } else {
-            "Pasang di Madify"
+            "Pasang di Lavaro"
         })
     }
 
@@ -570,7 +570,7 @@ impl App {
         }
         let y1 = y0 + s(120);
         if list.is_empty() {
-            let m = if self.private { "Ekstensi tidak berjalan di jendela privat." } else { "Belum ada ekstensi. Buka Chrome Web Store, pilih satu, lalu klik Pasang di Madify." };
+            let m = if self.private { "Ekstensi tidak berjalan di jendela privat." } else { "Belum ada ekstensi. Buka Chrome Web Store, pilih satu, lalu klik Pasang di Lavaro." };
             self.empty(&c, rect(x, y1, w, s(160)), "\u{EA86}", tr(m));
         }
         for (at, i) in list.into_iter().enumerate() {

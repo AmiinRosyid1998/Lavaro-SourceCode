@@ -1,14 +1,14 @@
 fn main() {
-    println!("cargo:rerun-if-changed=../assets/madify.ico");
-    println!("cargo:rerun-if-changed=../dist/Madify.exe");
+    println!("cargo:rerun-if-changed=../assets/lavaro.ico");
+    println!("cargo:rerun-if-changed=../dist/Lavaro.exe");
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("../assets/madify.ico");
-    res.set("ProductName", "Madify");
-    res.set("FileDescription", "Madify Setup");
-    res.set("CompanyName", "Madriztra");
+    res.set_icon("../assets/lavaro.ico");
+    res.set("ProductName", "Lavaro");
+    res.set("FileDescription", "Lavaro Setup");
+    res.set("CompanyName", "Lavaro");
     res.set("LegalCopyright", "Copyright (C) 2026 Madriztra. Lisensi MIT.");
-    res.set("OriginalFilename", "Madify-Setup.exe");
-    // Tanpa manifest ini Windows menebak "setup" butuh hak admin; Madify dipasang per pengguna.
+    res.set("OriginalFilename", "Lavaro-Setup.exe");
+    // Tanpa manifest ini Windows menebak "setup" butuh hak admin; Lavaro dipasang per pengguna.
     // Daftar supportedOS juga menguatkan identitas berkas supaya tak gampang salah-tandai.
     res.set_manifest(
         r#"<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">

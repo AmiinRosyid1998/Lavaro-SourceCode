@@ -1,19 +1,17 @@
-<p align="center"><img src="assets/icon.png" width="112" alt="Madify icon"></p>
+<p align="center"><img src="assets/icon.png" width="112" alt="Lavaro icon"></p>
 
-<h1 align="center">Madify</h1>
+<h1 align="center">Lavaro</h1>
 
-<p align="center"><b>Source code of Madify — a lightweight web browser for Windows 10 and 11, written in Rust.</b></p>
+<p align="center"><b>Source code of Lavaro — a lightweight web browser for Windows 10 and 11, written in Rust.</b></p>
 
 <p align="center">
-  <a href="https://github.com/madriztra/Madify/releases/latest"><b>Download</b></a>
-  &nbsp;·&nbsp; <a href="https://getmadify.github.io/">Website</a>
-  &nbsp;·&nbsp; <a href="https://github.com/madriztra/Madify">Releases &amp; issues</a>
+  <a href="#build">Build</a>
   &nbsp;·&nbsp; <a href="#contributing">Contributing</a>
 </p>
 
-Madify is a free, lightweight web browser for Windows. The whole app — window, tabs, menus, settings, home page — is native Rust, about 1.4 MB. Web pages are rendered by Microsoft's WebView2 (Chromium), which Windows 11 already includes, and the web engine only starts when you open a website.
+Lavaro is a free, lightweight web browser for Windows. The whole app — window, tabs, menus, settings, home page — is native Rust, about 1.4 MB. Web pages are rendered by Microsoft's WebView2 (Chromium), which Windows 11 already includes, and the web engine only starts when you open a website.
 
-This repository holds the full source. Releases, the download, documentation, and the issue tracker live in the [madriztra/Madify](https://github.com/madriztra/Madify) repository.
+Lavaro is based on [Madify](https://github.com/madriztra/Madify) by madriztra. It is a separate project and is not affiliated with the original.
 
 ## Build
 
@@ -23,10 +21,10 @@ You need [Rust](https://rustup.rs/) with the MSVC toolchain on 64-bit Windows.
 .\build.ps1 -Test
 ```
 
-This runs the tests and writes `Madify.exe`, `Madify-Setup.exe`, and `Madify-Portable.zip` to `dist\`. Drop `-Test` to skip the tests. To build just the browser binary:
+This runs the tests and writes `Lavaro.exe`, `Lavaro-Setup.exe`, and `Lavaro-Portable.zip` to `dist\`. Drop `-Test` to skip the tests. To build just the browser binary:
 
 ```powershell
-cargo build --release -p madify
+cargo build --release -p lavaro
 ```
 
 ## Project layout
@@ -49,7 +47,7 @@ Interface strings are keyed in Indonesian in the code and translated in `assets/
 
 Contributions are welcome — bug fixes, features, translations, and documentation.
 
-1. Open an [issue](https://github.com/madriztra/Madify/issues) first for anything larger than a small fix, so we can agree on the approach.
+1. Open an [issue](../../issues) first for anything larger than a small fix, so we can agree on the approach.
 2. Fork, create a branch, and make your change. Keep it focused.
 3. Run `.\build.ps1 -Test` and make sure the tests pass.
 4. Open a pull request describing what changed and why.
@@ -58,10 +56,10 @@ Please keep the code style consistent with what is already there. By contributin
 
 ## Google sign-in (optional)
 
-Google sign-in needs a `google.json` OAuth client file from Google Cloud. It is read at build time (and at runtime from beside `Madify.exe` or the data folder) and is intentionally **git-ignored** — it is never committed. The browser builds and runs fine without it; Google sign-in is simply disabled.
+Google sign-in needs a `google.json` OAuth client file from Google Cloud. It is read at build time (and at runtime from beside `Lavaro.exe` or the data folder) and is intentionally **git-ignored** — it is never committed. The browser builds and runs fine without it; Google sign-in is simply disabled.
 
 ## License
 
 [MIT](LICENSE) © 2026 madriztra.
 
-Madify renders pages with Microsoft WebView2, which is made by Microsoft and governed by Microsoft's own terms.
+Lavaro renders pages with Microsoft WebView2, which is made by Microsoft and governed by Microsoft's own terms.

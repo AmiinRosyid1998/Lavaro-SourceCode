@@ -91,7 +91,7 @@ fn write_dns(root: &Path, url: &str) -> bool {
         std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| serde_json::json!({}));
     let Some(o) = v.as_object_mut() else { return false };
     o.insert("dns_over_https".into(), want);
-    let tmp = root.join("Local State.madify");
+    let tmp = root.join("Local State.lavaro");
     std::fs::create_dir_all(root).is_ok() && std::fs::write(&tmp, v.to_string()).is_ok() && std::fs::rename(&tmp, &file).is_ok()
 }
 
@@ -110,7 +110,7 @@ pub fn why_failed(code: i32) -> Option<(&'static str, &'static str)> {
         | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED
         | COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS
         | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED
-        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID => Some(("Koneksi ke situs ini tidak aman", "Sertifikatnya bermasalah, jadi Madify tidak membukanya")),
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID => Some(("Koneksi ke situs ini tidak aman", "Sertifikatnya bermasalah, jadi Lavaro tidak membukanya")),
         COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE
         | COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET
         | COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED
@@ -135,7 +135,7 @@ pub fn create_env(dir: &Path, dns: &str, grab: &str, lean: bool) -> Res<()> {
         // Dibatasi dua halaman per tab selama tiga menit supaya RAM tetap hemat.
         // mse-*: potongan video yang sudah diputar disimpan paling banyak 60 MB, bukan 150 MB.
         let mut args = "--process-per-site --mse-video-buffer-size-limit-mb=60 --mse-audio-buffer-size-limit-mb=6 --disable-features=msWebOOUI,msPdfOOUI --enable-features=BackForwardCache,BackForwardCacheSize:cache_size/2/foreground_cache_size/2,BackForwardCacheTimeToLiveControl:time_to_live_seconds/180".to_string();
-        if let Ok(extra) = std::env::var("MADIFY_ARGS") {
+        if let Ok(extra) = std::env::var("LAVARO_ARGS") {
             args = extra; // untuk membandingkan setelan mesin
         }
         // Ukuran 1 byte: tidak ada yang muat, jadi yang tersisa hanya cache di memori.
@@ -192,8 +192,8 @@ fn devtools(web: &ICoreWebView2, session: &str, method: &str, args: serde_json::
 }
 
 /// Nama fungsi yang dipakai `assets/skrip.js`.
-const RUN: &str = "madifyJalan";
-const READY: &str = "https://madify.invalid/siap";
+const RUN: &str = "lavaroJalan";
+const READY: &str = "https://lavaro.invalid/siap";
 
 fn bind_scripts(web: &ICoreWebView2, session: &str, names: &[String]) {
     for n in names {
@@ -220,7 +220,7 @@ fn run_script(web: &ICoreWebView2, session: String, v: &serde_json::Value) {
             let e = &r["exceptionDetails"];
             e["exception"]["description"].as_str().or(e["text"].as_str())
         });
-        let js = format!("__madifySkrip.done({id},{})", json!(bad));
+        let js = format!("__lavaroSkrip.done({id},{})", json!(bad));
         devtools(&w, &s, "Runtime.evaluate", json!({ "expression": js, "contextId": ctx }), |_| ());
     };
     if ask["main"] != true {
@@ -458,7 +458,7 @@ impl View {
                 }
             }
             // Bingkai dari situs lain hanya ikut tercegat lewat pencegat versi baru.
-            let ours = windows::core::w!("https://madify.invalid/*");
+            let ours = windows::core::w!("https://lavaro.invalid/*");
             match web.cast::<ICoreWebView2_22>() {
                 Ok(w) => w.AddWebResourceRequestedFilterWithRequestSourceKinds(ours, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL)?,
                 Err(_) => web.AddWebResourceRequestedFilter(ours, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?,
@@ -503,13 +503,13 @@ impl View {
                     &WebMessageReceivedEventHandler::create(Box::new(move |w, a| {
                         let Some(a) = a else { return Ok(()) };
                         let msg = read(|p| a.WebMessageAsJson(p));
-                        if msg.contains("\"__madify_add\"") {
+                        if msg.contains("\"__lavaro_add\"") {
                             // Id diambil dari alamat tab, bukan dari pesannya: hanya halaman toko yang didengar.
                             let at = w.map(|w| read(|p| w.Source(p))).unwrap_or_default();
                             if let Some(ext) = crate::crx::store_id(&at) {
                                 post(Ev::InstallCrx(ext.into()));
                             }
-                        } else if msg.len() < 1_000_000 && msg.contains("\"__madify_tr\"") {
+                        } else if msg.len() < 1_000_000 && msg.contains("\"__lavaro_tr\"") {
                             post(Ev::TrReq(id, msg));
                         }
                         Ok(())
@@ -541,12 +541,12 @@ impl View {
         Ok(())
     }
 
-    /// Madify memperkenalkan diri sebagai Madify, bukan Edge: tanda Edg/ dibuang dari user agent
+    /// Lavaro memperkenalkan diri sebagai Lavaro, bukan Edge: tanda Edg/ dibuang dari user agent
     /// dan daftar merek (Sec-CH-UA, navigator.userAgentData) diganti.
     fn identity(&self) -> Res<()> {
         unsafe {
             let set: ICoreWebView2Settings2 = self.web.Settings()?.cast()?;
-            set.SetIsBuiltInErrorPageEnabled(false)?; // diganti halaman galat Madify
+            set.SetIsBuiltInErrorPageEnabled(false)?; // diganti halaman galat Lavaro
             // Password-manager bawaan WebView2: tawarkan simpan kredensial & isi otomatis.
             // Penyimpanannya dienkripsi oleh mesin web (DPAPI) di profil; jendela privat
             // tetap tidak menyimpan apa pun. if-let agar aman di runtime WebView2 lama.
@@ -562,13 +562,13 @@ impl View {
             let full = full.split(' ').next().unwrap_or("").to_string();
             let major = full.split('.').next().unwrap_or("");
             // "Google Chrome" disertakan supaya situs (termasuk Chrome Web Store) mengenali
-            // Madify sebagai peramban Chromium biasa, bukan Edge atau peramban tak dikenal;
-            // "Madify" tetap ada sebagai identitas aslinya.
+            // Lavaro sebagai peramban Chromium biasa, bukan Edge atau peramban tak dikenal;
+            // "Lavaro" tetap ada sebagai identitas aslinya.
             let list = |engine: &str, own: &str, other: &str| {
                 serde_json::json!([
                     { "brand": "Chromium", "version": engine },
                     { "brand": "Google Chrome", "version": engine },
-                    { "brand": "Madify", "version": own },
+                    { "brand": "Lavaro", "version": own },
                     { "brand": "Not_A Brand", "version": other },
                 ])
             };
@@ -577,7 +577,7 @@ impl View {
             let fix = BRANDS_JS.replace("$FULL", me).replace("$MAJOR", me.split('.').next().unwrap_or("1"));
             let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
             self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(fix), &done)?;
-            // Chrome Web Store: buang rayuan "pindah ke Chrome" supaya alur Madify yang tampil.
+            // Chrome Web Store: buang rayuan "pindah ke Chrome" supaya alur Lavaro yang tampil.
             let d3 = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(())));
             self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(STOREFIX), &d3)?;
             // Pembersih iklan untuk YouTube dan Spotify, bagian dari pemblokir iklan.
@@ -601,7 +601,7 @@ impl View {
             self.web.CallDevToolsProtocolMethod(windows::core::w!("Emulation.setUserAgentOverride"), &HSTRING::from(meta.to_string()), None)
         }
     }
-    /// Situs yang mendukung mode gelap ikut tema Madify.
+    /// Situs yang mendukung mode gelap ikut tema Lavaro.
     pub fn post_msg(&self, json: &str) {
         let _ = unsafe { self.web.PostWebMessageAsJson(&HSTRING::from(json)) };
     }
@@ -610,13 +610,13 @@ impl View {
     }
     /// Pasang penerjemah di halaman ini bila belum ada, lalu terjemahkan.
     pub fn translate_page(&self, target: &str) {
-        let msg = serde_json::json!({ "__madify_tr": true, "cmd": "translate", "tl": crate::translate::valid_target(target) }).to_string();
+        let msg = serde_json::json!({ "__lavaro_tr": true, "cmd": "translate", "tl": crate::translate::valid_target(target) }).to_string();
         let web = self.web.clone();
         let done = ExecuteScriptCompletedHandler::create(Box::new(move |_, _| unsafe { web.PostWebMessageAsJson(&HSTRING::from(&msg)) }));
         let _ = unsafe { self.web.ExecuteScript(&HSTRING::from(Self::translate_js()), &done) };
     }
     pub fn translate_restore(&self) {
-        self.post_msg(r#"{"__madify_tr":true,"cmd":"restore"}"#);
+        self.post_msg(r#"{"__lavaro_tr":true,"cmd":"restore"}"#);
     }
     /// Pasang ulang skrip terjemahan cepat untuk halaman berikutnya, atau cabut bila dimatikan.
     fn quick_script(&self) {
@@ -641,7 +641,7 @@ impl View {
             let done = ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())));
             let _ = unsafe { self.web.ExecuteScript(&HSTRING::from(Self::translate_js()), &done) };
         }
-        let msg = serde_json::json!({ "__madify_tr": true, "cmd": "config", "tl": crate::translate::valid_target(&tl), "quick": quick, "dark": LOOK.get().0 });
+        let msg = serde_json::json!({ "__lavaro_tr": true, "cmd": "config", "tl": crate::translate::valid_target(&tl), "quick": quick, "dark": LOOK.get().0 });
         self.post_msg(&msg.to_string());
     }
     pub fn scheme(&self) {
@@ -932,7 +932,7 @@ impl View {
 }
 
 /// Video yang sedang diputar didahulukan, lalu yang paling besar. Bingkai dari situs lain tidak terjangkau.
-const READER_JS: &str = r#"(()=>{try{const ID='__madify_reader__';
+const READER_JS: &str = r#"(()=>{try{const ID='__lavaro_reader__';
 const old=document.getElementById(ID);
 if(old){old.remove();document.documentElement.style.overflow='';return 'off';}
 const score=e=>{let n=0;for(const p of e.querySelectorAll('p')){const t=(p.innerText||'').trim();if(t.length>20)n+=t.length;}return n;};
@@ -1007,22 +1007,22 @@ const g=Object.getOwnPropertyDescriptor(P,'brands'),h=P.getHighEntropyValues,j=P
 cv=l=>{const c=l.find(b=>/Chromium/.test(b.brand));return c?c.version:'$MAJOR'},
 f=(l,v)=>{let o=l.filter(b=>!/Edge/.test(b.brand));
 if(!o.some(b=>/Google Chrome/.test(b.brand)))o=o.concat({brand:'Google Chrome',version:cv(l)});
-if(!o.some(b=>/Madify/.test(b.brand)))o=o.concat({brand:'Madify',version:v});return o},
+if(!o.some(b=>/Lavaro/.test(b.brand)))o=o.concat({brand:'Lavaro',version:v});return o},
 w=o=>{if(o.brands)o.brands=f(o.brands,'$MAJOR');if(o.fullVersionList)o.fullVersionList=f(o.fullVersionList,'$FULL');return o};
 Object.defineProperty(P,'brands',{...g,get(){return f(g.get.call(this),'$MAJOR')}});
 P.getHighEntropyValues=function(x){return h.call(this,x).then(w)};P.toJSON=function(){return w(j.call(this))}})()"#;
 
 /// Di Chrome Web Store, Google menyodorkan spanduk "Switch to Chrome", popup promo, dan tombol
-/// "Add to Chrome" ke peramban non-Chrome. Madify punya tombol "Pasang di Madify" sendiri di kotak
-/// alamat, jadi semua rayuan itu disembunyikan agar halaman toko bersih dan identitas tetap Madify.
+/// "Add to Chrome" ke peramban non-Chrome. Lavaro punya tombol "Pasang di Lavaro" sendiri di kotak
+/// alamat, jadi semua rayuan itu disembunyikan agar halaman toko bersih dan identitas tetap Lavaro.
 const STOREFIX: &str = r#"(()=>{try{
 if(!/(^|\.)chromewebstore\.google\.com$/.test(location.hostname))return;
-// Tombol "Tambahkan ke Chrome", dalam bahasa apa pun, membuka pemasangan Madify. Tanpa ini mesin web
+// Tombol "Tambahkan ke Chrome", dalam bahasa apa pun, membuka pemasangan Lavaro. Tanpa ini mesin web
 // menampilkan dialognya sendiri yang bertuliskan Microsoft Edge.
 addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('button,[role=button]');
   if(!b||!/chrome/i.test(b.innerText||'')||!/\/detail\//.test(location.pathname)||!window.chrome||!chrome.webview)return;
-  e.preventDefault();e.stopImmediatePropagation();chrome.webview.postMessage({__madify_add:true});
+  e.preventDefault();e.stopImmediatePropagation();chrome.webview.postMessage({__lavaro_add:true});
 },true);
 const BAD=['switch to chrome','get chrome','choose chrome','download chrome','install chrome','available on chrome','to add this extension','chuyển sang chrome','tải chrome','cài đặt chrome','beralih ke chrome','unduh chrome','cambiar a chrome','descargar chrome','切换到 chrome','下载 chrome'];
 const bad=s=>{s=(s||'').toLowerCase();return BAD.some(b=>s.includes(b))};
@@ -1164,7 +1164,7 @@ fn private_bytes(pid: u32) -> Option<u64> {
 
 /// Nama proses dan memori privatnya (angka yang sama dengan kolom Memory di Task Manager).
 pub fn memory_report(env: Option<&Env>) -> Vec<(String, u64)> {
-    let mut out = vec![("Aplikasi Madify (Rust)".to_string(), private_bytes(std::process::id()).unwrap_or(0))];
+    let mut out = vec![("Aplikasi Lavaro (Rust)".to_string(), private_bytes(std::process::id()).unwrap_or(0))];
     let Some(list) = env
         .and_then(|e| e.cast::<ICoreWebView2Environment8>().ok())
         .and_then(|e| unsafe { e.GetProcessInfos().ok() })

@@ -1,9 +1,9 @@
 // Penjalan skrip pengguna untuk ekstensi seperti Tampermonkey. Berjalan di dunia terpisah milik ekstensinya.
 // WebView2 tidak menyediakan chrome.userScripts, dan di dunia ini `eval` serta <script> sebaris ditolak.
-// Teks skripnya diserahkan ke Madify, yang menjalankannya langsung lewat mesin web di bingkai yang sama.
+// Teks skripnya diserahkan ke Lavaro, yang menjalankannya langsung lewat mesin web di bingkai yang sama.
 (() => {
-  if (globalThis.__madifySkrip) return;
-  const NAME = 'madifyJalan';
+  if (globalThis.__lavaroSkrip) return;
+  const NAME = 'lavaroJalan';
   let sent = 0, acked = 0, held = [];
   const cb = new Map();
   const RAW = EventTarget.prototype.dispatchEvent;
@@ -11,7 +11,7 @@
     if (!cb.has(id)) return;
     const f = cb.get(id);
     cb.delete(id);
-    if (err) console.error('Madify:', err);
+    if (err) console.error('Lavaro:', err);
     // Selesai berurutan: yang di depannya mungkin belum dikabarkan.
     while (acked < sent && !cb.has(acked + 1)) acked++;
     f?.(err);
@@ -21,8 +21,8 @@
       Reflect.apply(RAW, h.on, [h.e]);
     }
   };
-  // Minta Madify memasang fungsinya di halaman ini. Permintaannya dicegat dan tidak pernah keluar dari komputer.
-  const call = () => typeof globalThis[NAME] === 'function' || void fetch('https://madify.invalid/siap', { mode: 'no-cors', credentials: 'omit' }).catch(() => {});
+  // Minta Lavaro memasang fungsinya di halaman ini. Permintaannya dicegat dan tidak pernah keluar dari komputer.
+  const call = () => typeof globalThis[NAME] === 'function' || void fetch('https://lavaro.invalid/siap', { mode: 'no-cors', credentials: 'omit' }).catch(() => {});
   const run = (main, code, f) => {
     const id = ++sent;
     cb.set(id, f);
@@ -39,7 +39,7 @@
   };
 
   const slots = {};
-  Object.defineProperty(globalThis, '__madifySkrip', { value: Object.freeze({ run, done, slots }) });
+  Object.defineProperty(globalThis, '__lavaroSkrip', { value: Object.freeze({ run, done, slots }) });
   call();
 
   // Pengelola skrip memasang penerima di `window` lalu mencopotnya sesaat kemudian, karena suntikan aslinya seketika.
@@ -49,7 +49,7 @@
     const m = aim.exec(code), set = m && Object.getOwnPropertyDescriptor(globalThis, m[1])?.set;
     if (!set) return code;
     Object.defineProperty(slots, m[1], { configurable: true, set(v) { delete slots[m[1]]; Reflect.apply(set, globalThis, [v]); } });
-    return `__madifySkrip.slots["${m[1]}"] =` + code.slice(m[0].length);
+    return `__lavaroSkrip.slots["${m[1]}"] =` + code.slice(m[0].length);
   };
   // Dijalankan di halaman: `defineProperty` hanya diganti selama `go`, lalu langsung dikembalikan.
   const host = (go, tag) => {

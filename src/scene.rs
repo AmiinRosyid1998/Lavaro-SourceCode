@@ -309,10 +309,10 @@ mod tests {
         assert!(k != render(0, 1.0, 3, 160, 90) && k != render(0, 0.0, phase(12), 160, 90));
     }
 
-    /// Jalankan dengan MADIFY_PRATINJAU=folder untuk menyimpan pratinjau BMP.
+    /// Jalankan dengan LAVARO_PRATINJAU=folder untuk menyimpan pratinjau BMP.
     #[test]
     fn pratinjau() {
-        let Some(dir) = std::env::var_os("MADIFY_PRATINJAU") else { return };
+        let Some(dir) = std::env::var_os("LAVARO_PRATINJAU") else { return };
         let (w, h) = (960usize, 540usize);
         for (i, name) in NAMES.iter().enumerate() {
             let t = std::time::Instant::now();

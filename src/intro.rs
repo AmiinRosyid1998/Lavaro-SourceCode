@@ -54,7 +54,7 @@ impl App {
     pub(super) fn login(&mut self) {
         let Some(cfg) = google::config(&self.dir) else {
             self.modals.push(Modal::Msg(
-                tr("Login Google butuh berkas google.json dari Google Cloud di samping Madify.exe. Langkahnya ada di README.md.").into(),
+                tr("Login Google butuh berkas google.json dari Google Cloud di samping Lavaro.exe. Langkahnya ada di README.md.").into(),
             ));
             return;
         };
@@ -134,7 +134,7 @@ impl App {
             ),
             _ => {
                 let ready = google::config(&self.dir).is_some();
-                let sub = if ready { tr("Nama dan foto profilmu tampil di Madify") } else { tr("Login Google belum aktif: berkas google.json belum ada") };
+                let sub = if ready { tr("Nama dan foto profilmu tampil di Lavaro") } else { tr("Login Google belum aktif: berkas google.json belum ada") };
                 (tr("Belum masuk").to_string(), sub.to_string(), "Masuk dengan Google", Hit::Login, ready)
             }
         };
@@ -257,7 +257,7 @@ impl App {
                 c.text(text, &rect(0, y, w, height), f, lerp(0x1a1020, 0xffffff, p), CENTER);
             }
         };
-        line(tr("Selamat datang di Madify"), 0.85, cy + s(96), s(60), &self.fonts.hello);
+        line(tr("Selamat datang di Lavaro"), 0.85, cy + s(96), s(60), &self.fonts.hello);
         line(tr("Ringan, hangat, dan sepenuhnya milikmu"), 1.15, cy + s(158), s(30), &self.fonts.title);
         let p = ease((t - 1.5) / 0.6);
         if p > 0.0 {
@@ -287,7 +287,7 @@ impl App {
         let (title, sub) = match step {
             1 => (tr("Pilih suasanamu"), tr("Wallpaper di belakang langsung ikut berubah")),
             2 => (tr("Atur sesukamu"), tr("Semua ini bisa diubah lagi di Pengaturan")),
-            _ => (tr("Siapa yang memakai Madify?"), tr("Masuk kalau mau disapa dengan namamu. Boleh dilewati.")),
+            _ => (tr("Siapa yang memakai Lavaro?"), tr("Masuk kalau mau disapa dengan namamu. Boleh dilewati.")),
         };
         c.logo(x + s(24), y + s(22), s(42));
         c.text(title, &rect(x + s(80), y + s(16), cw - s(100), s(34)), &self.fonts.head, k.text, LEFT);
@@ -317,7 +317,7 @@ impl App {
                 self.limit_row(c, rect(l, yy, iw, rh));
                 for (g, t, u, i) in [
                     ("\u{EA18}", "Blokir iklan dan pelacak", "Iklan, pelacak, dan jejak", 0),
-                    ("\u{E81C}", "Pulihkan tab saat Madify dibuka", "Halaman baru dimuat ketika tabnya diklik", 2),
+                    ("\u{E81C}", "Pulihkan tab saat Lavaro dibuka", "Halaman baru dimuat ketika tabnya diklik", 2),
                     ("\u{E734}", "Bar bookmark", "Deretan bookmark di bawah kotak alamat", 1),
                 ] {
                     yy += rh + s(10);

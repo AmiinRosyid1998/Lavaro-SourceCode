@@ -1,5 +1,5 @@
-# Draws the Madify flame mark (no background tile, fully transparent) and writes icon.png (512)
-# and madify.ico (all Windows sizes).
+# Draws the Lavaro flame mark (no background tile, fully transparent) and writes icon.png (512)
+# and lavaro.ico (all Windows sizes).
 Add-Type -AssemblyName System.Drawing
 $dir = $PSScriptRoot
 function C($h, $a = 255) { [Drawing.Color]::FromArgb($a, [Convert]::ToInt32($h.Substring(0,2),16), [Convert]::ToInt32($h.Substring(2,2),16), [Convert]::ToInt32($h.Substring(4,2),16)) }
@@ -46,4 +46,4 @@ for ($i = 0; $i -lt $sizes.Count; $i++) {
   $w.Write([uint32]$png[$i].Length); $w.Write([uint32]$at); $at += $png[$i].Length
 }
 $png | ForEach-Object { $w.Write([byte[]]$_) }
-[IO.File]::WriteAllBytes("$dir\madify.ico", $out.ToArray())
+[IO.File]::WriteAllBytes("$dir\lavaro.ico", $out.ToArray())

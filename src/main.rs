@@ -1,5 +1,5 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
-//! Madify: browser ringan untuk Windows. Jendela, tab, dan semua halaman bawaan
+//! Lavaro: browser ringan untuk Windows. Jendela, tab, dan semua halaman bawaan
 //! digambar langsung oleh Rust; WebView2 hanya dinyalakan saat ada situs yang dibuka.
 mod app;
 mod crx;
@@ -35,10 +35,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-const CLASS: PCWSTR = w!("MadifyJendela");
-const POPUP: PCWSTR = w!("MadifySaran");
-const MENU: PCWSTR = w!("MadifyMenu");
-pub const EXTWIN: PCWSTR = w!("MadifyEkstensi");
+const CLASS: PCWSTR = w!("LavaroJendela");
+const POPUP: PCWSTR = w!("LavaroSaran");
+const MENU: PCWSTR = w!("LavaroMenu");
+pub const EXTWIN: PCWSTR = w!("LavaroEkstensi");
 const COPY_ID: usize = 0x4d414459;
 
 fn main() {
@@ -66,7 +66,7 @@ fn main() {
         // Satu jendela biasa per folder data, supaya riwayat tidak saling menimpa.
         let mut h = DefaultHasher::new();
         dir.hash(&mut h);
-        let tag = HSTRING::from(format!("Madify-{:016x}", h.finish()));
+        let tag = HSTRING::from(format!("Lavaro-{:016x}", h.finish()));
         if !private {
             let _mutex = CreateMutexW(None, false, &tag); // sengaja dibiarkan hidup sampai proses selesai
             if GetLastError() == ERROR_ALREADY_EXISTS {
@@ -75,13 +75,13 @@ fn main() {
             }
         }
         if let Err(e) = run(dir, private, url, &tag) {
-            fatal(&format!("Madify gagal dibuka.\n\n{e}"));
+            fatal(&format!("Lavaro gagal dibuka.\n\n{e}"));
         }
     }
 }
 
 fn fatal(t: &str) {
-    unsafe { MessageBoxW(None, &HSTRING::from(t), w!("Madify"), MB_OK | MB_ICONERROR) };
+    unsafe { MessageBoxW(None, &HSTRING::from(t), w!("Lavaro"), MB_OK | MB_ICONERROR) };
 }
 
 /// Serahkan alamat ke jendela yang sudah terbuka.
@@ -132,7 +132,7 @@ pub unsafe fn frame_mode(hwnd: HWND, dark: bool, bar: u32) {
     let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &none as *const _ as *const _, 4);
 }
 
-/// Menu bawaan Windows (klik kanan di kotak isian) ikut gelap atau terang seperti Madify.
+/// Menu bawaan Windows (klik kanan di kotak isian) ikut gelap atau terang seperti Lavaro.
 /// Fungsinya hanya bernomor di uxtheme; kalau tidak ada, menunya tetap seperti biasa.
 pub fn menu_mode(dark: bool) {
     use windows::core::PCSTR;
@@ -167,7 +167,7 @@ unsafe fn run(dir: PathBuf, private: bool, url: Option<String>, tag: &HSTRING) -
 
     let dpi = GetDpiForSystem() as i32;
     let hwnd = CreateWindowExW(
-        WINDOW_EX_STYLE(0), CLASS, w!("Madify"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+        WINDOW_EX_STYLE(0), CLASS, w!("Lavaro"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 1200 * dpi / 96, 780 * dpi / 96, None, None, Some(inst), None,
     )?;
     MAIN.set(hwnd);
@@ -229,7 +229,7 @@ unsafe fn pre_translate(m: &MSG, hwnd: HWND, edit: HWND) -> bool {
         dispatch(Ev::Cmd(app::Cmd::FocusUrl));
         return true;
     }
-    // Menu klik kanan kotak alamat digambar Madify sendiri.
+    // Menu klik kanan kotak alamat digambar Lavaro sendiri.
     if m.hwnd == edit && (m.message == WM_RBUTTONDOWN || m.message == WM_RBUTTONUP) {
         if m.message == WM_RBUTTONUP {
             dispatch(Ev::EditMenu);
@@ -470,7 +470,7 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
 }
 
 /// Jendela menu dan dialog buatan sendiri.
-/// Kotak isian memakai warna tema Madify, di jendela utama maupun di dialog.
+/// Kotak isian memakai warna tema Lavaro, di jendela utama maupun di dialog.
 unsafe fn edit_colors(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let (fg, bg, brush) = app::EDIT_COLORS.get();
     if brush.is_invalid() {

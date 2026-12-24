@@ -1,5 +1,5 @@
 //! Pembaruan: baca rilis terbaru di GitHub, unduh installernya, dan cocokkan sidik SHA-256.
-//! Alamat repo diambil dari `repository` di Cargo.toml.
+//! Alamat repo diambil dari `repository` di Cargo.toml. Selama baris itu tidak ada, pembaruan mati.
 use crate::google::{http, sha256};
 use std::path::{Path, PathBuf};
 
@@ -16,14 +16,18 @@ pub enum Msg {
     Failed(String),
 }
 
-const SETUP: &str = "Madify-Setup.exe";
+const SETUP: &str = "Lavaro-Setup.exe";
 
 /// (alamat API rilis, awalan alamat unduhan yang dipercaya)
 pub fn source() -> Option<(String, String)> {
-    if let Some(t) = option_env!("MADIFY_UJI_UPDATE") {
+    if let Some(t) = option_env!("LAVARO_UJI_UPDATE") {
         return Some((format!("{t}latest"), t.into())); // hanya untuk build uji
     }
-    let repo = env!("CARGO_PKG_REPOSITORY").trim_end_matches('/');
+    releases(env!("CARGO_PKG_REPOSITORY"))
+}
+
+fn releases(repo: &str) -> Option<(String, String)> {
+    let repo = repo.trim_end_matches('/');
     let path = repo.strip_prefix("https://github.com/")?;
     Some((format!("https://api.github.com/repos/{path}/releases/latest"), format!("{repo}/releases/download/")))
 }

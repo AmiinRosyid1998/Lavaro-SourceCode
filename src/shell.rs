@@ -7,10 +7,10 @@ use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_S
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-const PROG: &str = "MadifyHTML";
-const CLIENT: &str = "Software\\Clients\\StartMenuInternet\\Madify";
+const PROG: &str = "LavaroHTML";
+const CLIENT: &str = "Software\\Clients\\StartMenuInternet\\Lavaro";
 
-/// Madify sudah menjadi browser default untuk alamat https.
+/// Lavaro sudah menjadi browser default untuk alamat https.
 pub fn is_default() -> bool {
     unsafe {
         let Ok(r) = CoCreateInstance::<_, IApplicationAssociationRegistration>(&ApplicationAssociationRegistration, None, CLSCTX_INPROC_SERVER) else {
@@ -23,26 +23,26 @@ pub fn is_default() -> bool {
     }
 }
 
-/// Daftarkan Madify sebagai browser, khusus pengguna ini. Uninstaller menghapus kunci yang sama.
+/// Daftarkan Lavaro sebagai browser, khusus pengguna ini. Uninstaller menghapus kunci yang sama.
 fn register(exe: &Path) -> windows::core::Result<()> {
     let exe = exe.display();
     let (icon, open) = (format!("\"{exe}\",0"), format!("\"{exe}\" \"%1\""));
     let prog = format!("Software\\Classes\\{PROG}");
     let caps = format!("{CLIENT}\\Capabilities");
     let mut all: Vec<(String, &str, String)> = vec![
-        (prog.clone(), "", "Madify Document".into()),
+        (prog.clone(), "", "Lavaro Document".into()),
         (format!("{prog}\\DefaultIcon"), "", icon.clone()),
         (format!("{prog}\\shell\\open\\command"), "", open),
-        (format!("{prog}\\Application"), "ApplicationName", "Madify".into()),
+        (format!("{prog}\\Application"), "ApplicationName", "Lavaro".into()),
         (format!("{prog}\\Application"), "ApplicationIcon", icon.clone()),
-        (CLIENT.into(), "", "Madify".into()),
+        (CLIENT.into(), "", "Lavaro".into()),
         (format!("{CLIENT}\\DefaultIcon"), "", icon.clone()),
         (format!("{CLIENT}\\shell\\open\\command"), "", format!("\"{exe}\"")),
-        (caps.clone(), "ApplicationName", "Madify".into()),
+        (caps.clone(), "ApplicationName", "Lavaro".into()),
         (caps.clone(), "ApplicationDescription", "Lightweight web browser written in Rust".into()),
         (caps.clone(), "ApplicationIcon", icon),
-        (format!("{caps}\\StartMenu"), "StartMenuInternet", "Madify".into()),
-        ("Software\\RegisteredApplications".into(), "Madify", caps.clone()),
+        (format!("{caps}\\StartMenu"), "StartMenuInternet", "Lavaro".into()),
+        ("Software\\RegisteredApplications".into(), "Lavaro", caps.clone()),
     ];
     all.extend(["http", "https"].map(|p| (format!("{caps}\\URLAssociations"), p, PROG.into())));
     all.extend([".htm", ".html", ".xhtml"].map(|p| (format!("{caps}\\FileAssociations"), p, PROG.into())));
@@ -57,7 +57,7 @@ fn register(exe: &Path) -> windows::core::Result<()> {
 /// Windows hanya mengizinkan pengguna sendiri yang memilih, jadi halaman pengaturannya dibuka.
 pub fn ask_default() -> windows::core::Result<()> {
     register(&std::env::current_exe()?)?;
-    unsafe { ShellExecuteW(None, w!("open"), w!("ms-settings:defaultapps?registeredAppUser=Madify"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    unsafe { ShellExecuteW(None, w!("open"), w!("ms-settings:defaultapps?registeredAppUser=Lavaro"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
     Ok(())
 }
 
@@ -92,7 +92,7 @@ pub fn sources() -> Vec<(String, PathBuf)> {
 
 /// Riwayat browser Chromium: alamat unik dengan kunjungan terakhirnya, paling banyak `HISTORY_MAX`.
 /// Basis datanya dikunci selama browsernya terbuka, jadi yang dibaca salinannya di `tmp`.
-/// SQLite-nya bawaan Windows, supaya Madify tidak perlu membawa pustaka sendiri.
+/// SQLite-nya bawaan Windows, supaya Lavaro tidak perlu membawa pustaka sendiri.
 pub fn history(file: &Path, tmp: &Path) -> Vec<Visit> {
     if std::fs::copy(file, tmp).is_err() {
         return vec![];
@@ -229,7 +229,7 @@ fn read_html(raw: &[u8]) -> Option<Vec<Bookmark>> {
     Some(out)
 }
 
-/// Folder bertingkat menjadi satu nama, karena folder Madify hanya satu tingkat.
+/// Folder bertingkat menjadi satu nama, karena folder Lavaro hanya satu tingkat.
 fn join(path: &[String]) -> String {
     path.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" / ")
 }

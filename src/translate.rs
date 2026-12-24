@@ -30,7 +30,7 @@ fn find(want: &str) -> Option<&'static str> {
     TARGETS.iter().find(|(c, _)| c.eq_ignore_ascii_case(want)).map(|(c, _)| *c)
 }
 
-/// Bahasa tujuan. Kosong atau tidak dikenal: ikut bahasa antarmuka Madify.
+/// Bahasa tujuan. Kosong atau tidak dikenal: ikut bahasa antarmuka Lavaro.
 pub fn valid_target(want: &str) -> &'static str {
     find(want).or_else(|| find(code())).or_else(|| find(code().split('-').next()?)).unwrap_or("en")
 }
@@ -225,7 +225,7 @@ pub fn translate_quick(text: &str, target: &str, auto_flip: bool) -> Result<Quic
 
 pub fn handle_req(raw: &str) -> Option<String> {
     let v: Value = serde_json::from_str(raw).ok()?;
-    if v.get("__madify_tr").and_then(Value::as_bool) != Some(true) {
+    if v.get("__lavaro_tr").and_then(Value::as_bool) != Some(true) {
         return None;
     }
     let kind = v.get("kind").and_then(Value::as_str)?;
@@ -243,7 +243,7 @@ pub fn handle_req(raw: &str) -> Option<String> {
     let full = RUNNING.fetch_add(1, Ordering::Relaxed) >= JOBS;
     let _job = Job;
     if full {
-        return Some(json!({ "__madify_tr": true, "kind": kind, "rid": rid, "gen": gen, "err": "busy" }).to_string());
+        return Some(json!({ "__lavaro_tr": true, "kind": kind, "rid": rid, "gen": gen, "err": "busy" }).to_string());
     }
     let reply = match kind {
         "batch" => {
@@ -257,16 +257,16 @@ pub fn handle_req(raw: &str) -> Option<String> {
                 .map(String::from)
                 .collect();
             match translate_batch(&texts, tl) {
-                Ok((items, src)) => json!({ "__madify_tr": true, "kind": "batch", "rid": rid, "gen": gen, "items": items, "src": src }),
-                Err(e) => json!({ "__madify_tr": true, "kind": "batch", "rid": rid, "gen": gen, "err": e }),
+                Ok((items, src)) => json!({ "__lavaro_tr": true, "kind": "batch", "rid": rid, "gen": gen, "items": items, "src": src }),
+                Err(e) => json!({ "__lavaro_tr": true, "kind": "batch", "rid": rid, "gen": gen, "err": e }),
             }
         }
         "quick" => {
             let text = v.get("text").and_then(Value::as_str).unwrap_or("");
             let auto_flip = v.get("auto").and_then(Value::as_bool).unwrap_or(true);
             match translate_quick(text, tl, auto_flip) {
-                Ok(res) => json!({ "__madify_tr": true, "kind": "quick", "rid": rid, "gen": gen, "res": res }),
-                Err(e) => json!({ "__madify_tr": true, "kind": "quick", "rid": rid, "gen": gen, "err": e }),
+                Ok(res) => json!({ "__lavaro_tr": true, "kind": "quick", "rid": rid, "gen": gen, "res": res }),
+                Err(e) => json!({ "__lavaro_tr": true, "kind": "quick", "rid": rid, "gen": gen, "err": e }),
             }
         }
         _ => return None,
@@ -286,26 +286,26 @@ pub fn init_js(target: &str, quick: bool, dark: bool) -> String {
         "copy": tr("Salin"),
         "close": tr("Tutup"),
     });
-    BRIDGE_JS.replace("__MADIFY_TR_CFG__", &cfg.to_string())
+    BRIDGE_JS.replace("__LAVARO_TR_CFG__", &cfg.to_string())
 }
 
 const BRIDGE_JS: &str = r###"(()=>{
 try{
-if(window.__madifyTrInit||window.top!==window||!/^https?:$/i.test(location.protocol)||!window.chrome||!window.chrome.webview)return;
-window.__madifyTrInit=true;
-const CFG=__MADIFY_TR_CFG__;
+if(window.__lavaroTrInit||window.top!==window||!/^https?:$/i.test(location.protocol)||!window.chrome||!window.chrome.webview)return;
+window.__lavaroTrInit=true;
+const CFG=__LAVARO_TR_CFG__;
 const LANGS=CFG.langs||[];
 const SKIP_TAG=new Set(['SCRIPT','STYLE','NOSCRIPT','TEXTAREA','INPUT','SELECT','OPTION','CODE','PRE','KBD','SAMP','VAR','SVG','MATH','CANVAS','IFRAME','AUDIO','VIDEO']);
-const SKIP_ATTR='[contenteditable]:not([contenteditable="false"]),[translate="no"],.notranslate,#__madify_tr_host__';
+const SKIP_ATTR='[contenteditable]:not([contenteditable="false"]),[translate="no"],.notranslate,#__lavaro_tr_host__';
 const ST={on:false,busy:false,tl:CFG.tl||'en',quick:CFG.quick!==false,dark:!!CFG.dark,gen:0,rid:0,pending:new Map(),cache:new Map(),orig:new WeakMap(),nodes:new Set(),origTitle:null,obs:null,obsTimer:0,inflight:0,lastSel:'',lastRect:null,selTimer:0,toastTimer:0,btn:null,card:null,toast:null,host:null,shadow:null};
 const post=m=>{try{window.chrome.webview.postMessage(m)}catch(e){}};
-const sendState=()=>post({__madify_tr:true,kind:'state',on:ST.on,busy:ST.busy});
+const sendState=()=>post({__lavaro_tr:true,kind:'state',on:ST.on,busy:ST.busy});
 const langLabel=c=>{const h=LANGS.find(l=>l.c.toLowerCase()===(c||'').toLowerCase());return h?h.n:(c||'').toUpperCase();};
 const shortCode=c=>(c||'').split('-')[0].toUpperCase()||'?';
 function ensureUI(){
   if(ST.shadow)return ST.shadow;
   const host=document.createElement('div');
-  host.id='__madify_tr_host__';
+  host.id='__lavaro_tr_host__';
   host.style.cssText='all:initial;position:fixed;z-index:2147483647;top:0;left:0;width:0;height:0;pointer-events:none;';
   const shadow=host.attachShadow({mode:'closed'});
   // Bukan elemen <style>: situs dengan CSP ketat memblokirnya.
@@ -377,7 +377,7 @@ function request(kind,payload){
   return new Promise((resolve,reject)=>{
     const rid=++ST.rid;
     ST.pending.set(rid,{resolve,reject,gen:ST.gen});
-    post(Object.assign({__madify_tr:true,kind,rid,gen:ST.gen},payload));
+    post(Object.assign({__lavaro_tr:true,kind,rid,gen:ST.gen},payload));
   });
 }
 function speak(text,lang){
@@ -497,7 +497,7 @@ function openQuick(text,rect,tl,autoFlip){
       placeCard(rect);
     }
   });
-  post({__madify_tr:true,kind:'quick',rid:reqToken,gen:ST.gen,text,tl,auto:!!autoFlip});
+  post({__lavaro_tr:true,kind:'quick',rid:reqToken,gen:ST.gen,text,tl,auto:!!autoFlip});
 }
 function isEditable(el){
   if(!el)return false;
@@ -563,7 +563,7 @@ function startObserver(){
         if(!ST.orig.has(m.target))dirty.add(m.target);
       }else{
         for(const n of m.addedNodes){
-          if(n.id==='__madify_tr_host__')continue;
+          if(n.id==='__lavaro_tr_host__')continue;
           dirty.add(n);
         }
       }
@@ -665,7 +665,7 @@ function restorePage(){
 }
 window.chrome.webview.addEventListener('message',ev=>{
   const m=ev.data;
-  if(!m||!m.__madify_tr)return;
+  if(!m||!m.__lavaro_tr)return;
   if(m.cmd==='translate'){translatePage(m.tl);return;}
   if(m.cmd==='restore'){restorePage();return;}
   if(m.cmd==='config'){
@@ -740,7 +740,7 @@ mod tests {
     #[test]
     fn init_js_embeds_config() {
         let js = init_js("vi", true, false);
-        assert!(!js.contains("__MADIFY_TR_CFG__"));
+        assert!(!js.contains("__LAVARO_TR_CFG__"));
         assert!(js.contains("\"tl\":\"vi\""));
         assert!(js.contains("\"quick\":true"));
         assert!(js.contains("\"dark\":false"));

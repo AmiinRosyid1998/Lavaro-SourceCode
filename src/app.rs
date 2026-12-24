@@ -289,23 +289,23 @@ enum Page { Web, Home, History, Bookmarks, Settings, Memory, Downloads, Extensio
 
 impl Page {
     const INTERNAL: [(Page, &'static str, &'static str); 7] = [
-        (Page::Home, "madify://home", "Tab baru"),
-        (Page::History, "madify://history", "Riwayat"),
-        (Page::Bookmarks, "madify://bookmarks", "Bookmark"),
-        (Page::Settings, "madify://settings", "Pengaturan"),
-        (Page::Memory, "madify://memory", "Pemakaian memori"),
-        (Page::Downloads, "madify://downloads", "Unduhan"),
-        (Page::Extensions, "madify://extensions", "Ekstensi"),
+        (Page::Home, "lavaro://home", "Tab baru"),
+        (Page::History, "lavaro://history", "Riwayat"),
+        (Page::Bookmarks, "lavaro://bookmarks", "Bookmark"),
+        (Page::Settings, "lavaro://settings", "Pengaturan"),
+        (Page::Memory, "lavaro://memory", "Pemakaian memori"),
+        (Page::Downloads, "lavaro://downloads", "Unduhan"),
+        (Page::Extensions, "lavaro://extensions", "Ekstensi"),
     ];
     fn from_url(u: &str) -> Page {
         let u = u.trim_end_matches('/').to_ascii_lowercase();
         // Nama lama dari versi pra-rilis, supaya tab tersimpan tetap terbuka.
         let u = match u.as_str() {
-            "madify://riwayat" => "madify://history",
-            "madify://bookmark" => "madify://bookmarks",
-            "madify://pengaturan" => "madify://settings",
-            "madify://memori" => "madify://memory",
-            "madify://unduhan" => "madify://downloads",
+            "lavaro://riwayat" => "lavaro://history",
+            "lavaro://bookmark" => "lavaro://bookmarks",
+            "lavaro://pengaturan" => "lavaro://settings",
+            "lavaro://memori" => "lavaro://memory",
+            "lavaro://unduhan" => "lavaro://downloads",
             u => u,
         };
         Self::INTERNAL.iter().find(|p| p.1 == u).map_or(Page::Home, |p| p.0)
@@ -436,7 +436,7 @@ pub struct App {
     next_id: u64,
     closed: Vec<(String, String)>,
     icons: HashMap<String, Rc<Image>>,
-    /// Host yang logonya sudah diminta sejak Madify dibuka.
+    /// Host yang logonya sudah diminta sejak Lavaro dibuka.
     icons_asked: std::collections::HashSet<String>,
     /// Byte PNG favicon terbaru per host, untuk disimpan saat situs di-bookmark.
     fav_bytes: HashMap<String, Vec<u8>>,
@@ -475,7 +475,7 @@ pub struct App {
     side_hot: bool,
     side_open: bool,
     side_scroll: i32,
-    /// Lebar tombol "Pasang di Madify" di kotak alamat.
+    /// Lebar tombol "Pasang di Lavaro" di kotak alamat.
     offer_w: i32,
     /// Tab yang terakhir dipastikan terlihat di bar samping.
     side_seen: u64,
@@ -740,7 +740,9 @@ impl App {
         let sess = if self.private || !self.set.restore { None } else { load::<Session>(&self.dir, "sesi.json") };
         if let Some(s) = sess {
             for t in &s.tabs {
-                let i = self.add_tab(&t.url, &t.title);
+                // Sesi dari Madify, asal Lavaro, memakai alamat madify://.
+                let url = t.url.strip_prefix("madify://").map_or(t.url.clone(), |p| format!("lavaro://{p}"));
+                let i = self.add_tab(&url, &t.title);
                 self.tabs[i].pinned = t.pinned;
                 self.tabs[i].group = t.group;
             }
@@ -752,7 +754,7 @@ impl App {
             self.active = self.tabs.len() - 1;
         }
         if self.tabs.is_empty() {
-            self.add_tab("madify://home", "");
+            self.add_tab("lavaro://home", "");
         }
         self.activate(self.active);
         if !self.private && !self.set.welcomed {
@@ -928,7 +930,7 @@ impl App {
     // ---- tab ----
 
     fn add_tab(&mut self, url: &str, title: &str) -> usize {
-        let internal = url.starts_with("madify://");
+        let internal = url.starts_with("lavaro://");
         let id = self.next_id;
         self.next_id += 1;
         self.tabs.push(Tab {
@@ -1038,7 +1040,7 @@ impl App {
         if let Err(e) = self.start_env() {
             self.env_failed(&e);
         } else if !self.private && (self.grab != self.want_grab() || self.lean != self.set.ram_cache) {
-            self.modals.push(Modal::Msg(tr("Setelan mesin web belum berlaku karena jendela privat masih terbuka. Tutup jendela privat, lalu buka ulang Madify.").into()));
+            self.modals.push(Modal::Msg(tr("Setelan mesin web belum berlaku karena jendela privat masih terbuka. Tutup jendela privat, lalu buka ulang Lavaro.").into()));
         }
     }
 
@@ -1089,7 +1091,7 @@ impl App {
             return;
         }
         self.fetching = true;
-        let dir = std::env::temp_dir().join("Madify-Update");
+        let dir = std::env::temp_dir().join("Lavaro-Update");
         self.update_job(move || {
             Some(match update::fetch(&n, &dir) {
                 Ok(f) => update::Msg::Ready(f),
@@ -1104,7 +1106,7 @@ impl App {
         match m {
             update::Msg::News(n) => self.news = Some(n),
             update::Msg::Ready(setup) => {
-                // Installer menunggu Madify tertutup, mengganti exe ini, lalu membukanya lagi.
+                // Installer menunggu Lavaro tertutup, mengganti exe ini, lalu membukanya lagi.
                 self.fetching = false;
                 let r = std::env::current_exe().and_then(|e| std::process::Command::new(setup).arg("--update").arg(e).spawn());
                 match r {
@@ -1155,7 +1157,7 @@ impl App {
         self.typed = false;
         self.hide_suggest();
         self.scroll = 0;
-        if url.to_ascii_lowercase().starts_with("madify://") {
+        if url.to_ascii_lowercase().starts_with("lavaro://") {
             self.cur().page = Page::from_url(url);
             self.entered_page();
         } else {
@@ -1181,7 +1183,7 @@ impl App {
     }
 
     fn open_page(&mut self, p: Page) {
-        let url = p.info().map_or("madify://home", |x| x.1);
+        let url = p.info().map_or("lavaro://home", |x| x.1);
         if let Some(i) = self.tabs.iter().position(|t| t.page == p) {
             self.activate(i);
         } else if self.cur().page == Page::Home && self.cur().view.is_none() && self.cur().burn.is_none() {
@@ -1233,7 +1235,7 @@ impl App {
         let ok = store::save(dir, name, v);
         if !ok && !*warned {
             *warned = true;
-            modals.push(Modal::Msg(tr("Data Madify gagal disimpan. Periksa ruang kosong di disk.").into()));
+            modals.push(Modal::Msg(tr("Data Lavaro gagal disimpan. Periksa ruang kosong di disk.").into()));
         }
         ok
     }
@@ -1481,7 +1483,7 @@ impl App {
                             self.icons.insert(host.clone(), m.clone());
                         }
                     }
-                    // Simpan logo situs agar bookmark tetap berlogo setelah Madify dibuka ulang.
+                    // Simpan logo situs agar bookmark tetap berlogo setelah Lavaro dibuka ulang.
                     if !self.private && !bytes.is_empty() {
                         if marked && !sharper {
                             let _ = std::fs::write(store::icon_file(&self.dir, &host), &bytes);
@@ -1692,7 +1694,7 @@ impl App {
                 self.cur().seen = Instant::now();
                 self.hide_suggest();
                 // Window diperkecil: tak ada yang terlihat, jadi segera tidurkan tab
-                // dan lepas memorinya supaya Madify ringan saat kerja di aplikasi lain.
+                // dan lepas memorinya supaya Lavaro ringan saat kerja di aplikasi lain.
                 // sync() dulu agar view tak terlihat (syarat TrySuspend), baru suspend.
                 if min {
                     self.sync();
@@ -2125,11 +2127,11 @@ impl App {
         let n = self.tabs.len();
         match c {
             Cmd::NewTab => {
-                let i = self.add_tab("madify://home", "");
+                let i = self.add_tab("lavaro://home", "");
                 self.activate(i);
             }
             Cmd::Burn => {
-                let i = self.add_tab("madify://home", "");
+                let i = self.add_tab("lavaro://home", "");
                 self.tabs[i].burn = Some(self.fuse());
                 self.activate(i);
             }
@@ -2358,7 +2360,7 @@ impl App {
     fn burn_out(&mut self) -> bool {
         while let Some(i) = self.tabs.iter().position(|t| t.downloads == 0 && t.burn.is_some_and(|b| b <= Instant::now())) {
             if self.tabs.len() == 1 {
-                self.add_tab("madify://home", "");
+                self.add_tab("lavaro://home", "");
             }
             self.close(i, true);
         }
@@ -2480,7 +2482,7 @@ impl App {
             self.set_edit(&now.1);
             self.shown_url = now;
         }
-        let title = format!("{} - Madify{}", self.tabs[active].label(), if self.private { " (Privat)" } else { "" });
+        let title = format!("{} - Lavaro{}", self.tabs[active].label(), if self.private { " (Privat)" } else { "" });
         unsafe {
             let mut buf = [0u16; 512];
             let n = GetWindowTextW(self.hwnd, &mut buf) as usize;
@@ -2837,7 +2839,7 @@ fn run_modal(m: Modal) {
             }
         }
         Modal::Msg(t) => unsafe {
-            MessageBoxW(Some(MAIN.get()), &HSTRING::from(t), w!("Madify"), MB_OK | MB_ICONINFORMATION);
+            MessageBoxW(Some(MAIN.get()), &HSTRING::from(t), w!("Lavaro"), MB_OK | MB_ICONINFORMATION);
         },
         Modal::Private => {
             let r = std::env::current_exe().and_then(|e| {
@@ -2880,9 +2882,9 @@ mod tests {
 
     #[test]
     fn halaman_internal() {
-        assert!(Page::from_url("madify://HISTORY/") == Page::History);
-        assert!(Page::from_url("madify://pengaturan") == Page::Settings);
-        assert!(Page::from_url("madify://ngawur") == Page::Home);
+        assert!(Page::from_url("lavaro://HISTORY/") == Page::History);
+        assert!(Page::from_url("lavaro://pengaturan") == Page::Settings);
+        assert!(Page::from_url("lavaro://ngawur") == Page::Home);
         assert_eq!(cr(0x112233).0, 0x332211);
     }
 }

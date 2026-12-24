@@ -158,7 +158,7 @@ pub struct Session {
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Place(pub i32, pub i32, pub i32, pub i32, pub bool);
 
-/// Nama keluarga paket bila Madify dipasang dari Microsoft Store (MSIX), selain itu None.
+/// Nama keluarga paket bila Lavaro dipasang dari Microsoft Store (MSIX), selain itu None.
 pub fn package() -> Option<String> {
     let (mut b, mut n) = ([0u16; 128], 128u32);
     let r = unsafe {
@@ -169,21 +169,21 @@ pub fn package() -> Option<String> {
 
 /// Folder data pangkal (profil "Utama"). Profil bernama bersarang di bawah `profiles/`.
 fn base_dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("MADIFY_DATA") {
+    if let Some(d) = std::env::var_os("LAVARO_DATA") {
         return d.into();
     }
     let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_else(|| ".".into()));
-    // Paket Store: LocalState tidak dialihkan Windows, jadi Madify dan WebView2 melihat berkas yang sama.
+    // Paket Store: LocalState tidak dialihkan Windows, jadi Lavaro dan WebView2 melihat berkas yang sama.
     if let Some(p) = package() {
         return local.join("Packages").join(p).join("LocalState");
     }
-    // Mode portabel: folder "data" di samping madify.exe.
+    // Mode portabel: folder "data" di samping lavaro.exe.
     if let Some(d) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("data"))) {
         if d.is_dir() {
             return d;
         }
     }
-    local.join("Madify")
+    local.join("Lavaro")
 }
 
 /// Buang karakter yang tak aman dari nama profil (cegah lompat folder, batasi panjang).
@@ -305,7 +305,7 @@ pub fn one_line(t: &str) -> String {
 pub fn resolve(input: &str, engine: usize) -> String {
     let text = input.trim();
     let lower = text.to_ascii_lowercase();
-    if ["http://", "https://", "file:///", "madify://", "view-source:", "chrome-extension://"].iter().any(|p| lower.starts_with(p))
+    if ["http://", "https://", "file:///", "lavaro://", "view-source:", "chrome-extension://"].iter().any(|p| lower.starts_with(p))
         || lower == "about:blank"
     {
         return text.to_string();
@@ -565,7 +565,7 @@ mod tests {
 
     #[test]
     fn simpan_muat_dan_berkas_rusak() {
-        let d = std::env::temp_dir().join(format!("madify-uji-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("lavaro-uji-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let s = Settings { engine: 2, ..Default::default() };
         assert!(save(&d, "a.json", &s) && save(&d, "a.json", &s));

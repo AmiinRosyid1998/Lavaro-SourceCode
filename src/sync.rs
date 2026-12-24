@@ -1,5 +1,5 @@
 //! Sinkronisasi data (bookmark, pengaturan, riwayat) lewat Google Drive appDataFolder.
-//! Satu berkas `madify-sync.json` di Drive. Versi Drive yang lebih baru dipakai, tetapi bookmark dan
+//! Satu berkas `lavaro-sync.json` di Drive. Versi Drive yang lebih baru dipakai, tetapi bookmark dan
 //! riwayat yang belum sempat terkirim dari perangkat ini digabungkan dulu, tidak ditimpa.
 use super::*;
 use crate::store::{self, Bookmark, Settings, Visit, ENGINES};
@@ -8,7 +8,7 @@ use crate::{engine, google, lang};
 /// Berkas yang ikut disinkron. Sesi, jendela, dan unduhan tidak ikut: itu khas per-perangkat.
 /// Ekstensi juga tidak: daftarnya tanpa folder ekstensinya akan dibaca sebagai "sudah dihapus".
 const SYNC_FILES: &[&str] = &["bookmark.json", "pengaturan.json", "riwayat.json"];
-const SYNC_NAME: &str = "madify-sync.json";
+const SYNC_NAME: &str = "lavaro-sync.json";
 
 pub enum SyncMsg {
     /// Data lebih baru ada di Drive: (stempel waktu, isi berkas). Diterapkan di thread utama.

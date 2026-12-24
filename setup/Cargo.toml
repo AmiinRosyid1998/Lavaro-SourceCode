@@ -1,8 +1,8 @@
 [package]
-name = "madify-setup"
+name = "lavaro-setup"
 version = "1.2.0"
 edition = "2021"
-description = "Madify installer and uninstaller"
+description = "Lavaro installer and uninstaller"
 
 [dependencies]
 windows = { version = "0.62", features = [

@@ -1,5 +1,5 @@
 //! Jendela DevTools (F12, "Inspect") dibuka mesin web sendiri. Di sini jendela dan setelan awalnya
-//! disamakan dengan Madify: warna bilah judul, ikon, tema, dan tanpa halaman promosi Edge.
+//! disamakan dengan Lavaro: warna bilah judul, ikon, tema, dan tanpa halaman promosi Edge.
 //! Bahasanya tidak bisa diatur: WebView2 hanya menyertakan teks DevTools berbahasa Inggris.
 
 use crate::gfx::cr;
@@ -63,7 +63,7 @@ unsafe extern "system" fn event(_: HWINEVENTHOOK, _: u32, hwnd: HWND, object: i3
     }
 }
 
-/// Setelan awal DevTools. Tema panelnya hanya ditulis saat tema Madify berganti, jadi pilihan pengguna
+/// Setelan awal DevTools. Tema panelnya hanya ditulis saat tema Lavaro berganti, jadi pilihan pengguna
 /// di dalam DevTools tidak ditimpa. Dipanggil sebelum mesin web menyala.
 pub fn prepare(root: &Path) {
     let file = root.join("Default").join("Preferences");
@@ -81,7 +81,7 @@ pub fn prepare(root: &Path) {
         Err(_) => return,
     };
     let mark = format!("{theme} {bar:06x}");
-    let old = v["devtools"]["preferences"]["madify"].as_str().map(String::from);
+    let old = v["devtools"]["preferences"]["lavaro"].as_str().map(String::from);
     if old.as_deref() == Some(&mark) {
         return;
     }
@@ -109,7 +109,7 @@ pub fn prepare(root: &Path) {
         v["devtools"]["preferences"] = serde_json::json!({});
     }
     let p = &mut v["devtools"]["preferences"];
-    p["madify"] = mark.into();
+    p["lavaro"] = mark.into();
     // Nilainya sendiri berupa teks JSON.
     if old.as_deref().and_then(|o| o.split(' ').next()) != Some(theme) {
         p["uiTheme"] = format!("\"{theme}\"").into();
@@ -118,7 +118,7 @@ pub fn prepare(root: &Path) {
         p["closeable-tabs"] = r#"{"welcome":false,"security":true,"heap-profiler":true,"resources":true,"lighthouse":true,"timeline":true,"network":true}"#.into();
         p["panel-selectedTab"] = "\"elements\"".into();
     }
-    let tmp = file.with_extension("madify");
+    let tmp = file.with_extension("lavaro");
     let _ = std::fs::create_dir_all(root.join("Default"));
     if std::fs::write(&tmp, v.to_string()).is_ok() {
         let _ = std::fs::rename(&tmp, &file);

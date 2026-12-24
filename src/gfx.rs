@@ -316,7 +316,7 @@ impl Canvas {
         }
     }
 
-    /// Logo Madify: huruf M dari dua lidah api, digambar sebagai vektor.
+    /// Logo Lavaro: huruf M dari dua lidah api, digambar sebagai vektor.
     pub fn logo(&self, x: i32, y: i32, size: i32) {
         const L: [f32; 38] = [
             12., 96., 0., 66., 20., 48., 27., 16., 41., 32., 47., 50., 58., 63., 57., 73., 54., 80., 49., 87.,

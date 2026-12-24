@@ -1,25 +1,25 @@
-// Penyesuai Madify untuk ekstensi. Di WebView2 setiap tab adalah "jendela" tersendiri dan popup ekstensi
+// Penyesuai Lavaro untuk ekstensi. Di WebView2 setiap tab adalah "jendela" tersendiri dan popup ekstensi
 // dihitung sebagai tab, jadi tanpa ini ekstensi mengira popup-nya sendiri adalah halaman yang sedang dibuka.
 (() => {
   if (self.location.protocol !== 'chrome-extension:') return;
   const c = globalThis.chrome;
-  if (!c?.runtime?.getManifest || c.runtime.__madify) return;
-  try { Object.defineProperty(c.runtime, '__madify', { value: true }); } catch { return; }
-  const KLIK = c.runtime.getURL('madify-klik.html');
+  if (!c?.runtime?.getManifest || c.runtime.__lavaro) return;
+  try { Object.defineProperty(c.runtime, '__lavaro', { value: true }); } catch { return; }
+  const KLIK = c.runtime.getURL('lavaro-klik.html');
 
   // Halaman pembawa pesan "ikon diklik" untuk ekstensi tanpa popup. Isi kosongnya supaya
   // pendengar milik ekstensi yang memeriksa method/type/action tidak tersandung.
   if (self.document && self.location.href === KLIK) {
-    c.runtime.sendMessage({ madify: 'klik', method: '', type: '', action: '' }).catch(() => {}).finally(() => self.close());
+    c.runtime.sendMessage({ lavaro: 'klik', method: '', type: '', action: '' }).catch(() => {}).finally(() => self.close());
     return;
   }
   // Pengganti chrome.userScripts, yang tidak tersedia di WebView2. Berkas didaftarkan sebagai skrip konten
-  // biasa; teks disimpan di sini dan diambil `madify-kode.js` di tiap halaman. Lihat `madify-skrip.js`.
+  // biasa; teks disimpan di sini dan diambil `lavaro-kode.js` di tiap halaman. Lihat `lavaro-skrip.js`.
   const S = c.scripting;
   if (c.runtime.getManifest().permissions?.includes('userScripts') && S?.registerContentScripts && !c.userScripts) {
-    const PRE = 'madify-us:', KODE = 'madify-kode', RUN = 'madify-skrip.js', BOX = 'https://madify.invalid/us';
-    const box = async () => (await caches.open('madify')).match(BOX).then(r => (r ? r.json() : [])).catch(() => []);
-    const save = async l => (await caches.open('madify')).put(BOX, new Response(JSON.stringify(l)));
+    const PRE = 'lavaro-us:', KODE = 'lavaro-kode', RUN = 'lavaro-skrip.js', BOX = 'https://lavaro.invalid/us';
+    const box = async () => (await caches.open('lavaro')).match(BOX).then(r => (r ? r.json() : [])).catch(() => []);
+    const save = async l => (await caches.open('lavaro')).put(BOX, new Response(JSON.stringify(l)));
     let lock = Promise.resolve();
     const turn = f => (lock = lock.catch(() => {}).then(f));
     const isFile = s => s.js.every(j => j.file);
@@ -45,7 +45,7 @@
     // Samakan daftar di mesin web dengan daftar kita.
     const sync = async (l, renew = []) => {
       const have = await ours(), want = l.filter(isFile).map(native);
-      if (l.some(s => !isFile(s))) want.push({ id: KODE, js: [RUN, 'madify-kode.js'], matches: ['<all_urls>'], allFrames: true, runAt: 'document_start', persistAcrossSessions: true });
+      if (l.some(s => !isFile(s))) want.push({ id: KODE, js: [RUN, 'lavaro-kode.js'], matches: ['<all_urls>'], allFrames: true, runAt: 'document_start', persistAcrossSessions: true });
       const drop = have.filter(id => !want.some(w => w.id === id) || renew.includes(id));
       if (drop.length) await S.unregisterContentScripts({ ids: drop });
       const add = want.filter(w => !have.includes(w.id) || drop.includes(w.id));
@@ -81,9 +81,9 @@
     } catch {}
     if (!self.document) {
       c.runtime.onConnect.addListener(p => {
-        if (p.name !== 'madify-skrip' || !p.sender?.url) return;
+        if (p.name !== 'lavaro-skrip' || !p.sender?.url) return;
         const { url, frameId } = p.sender;
-        turn(box).then(l => p.postMessage({ madifySkrip: l.filter(s => !isFile(s) && hits(s, url, frameId === 0))
+        turn(box).then(l => p.postMessage({ lavaroSkrip: l.filter(s => !isFile(s) && hits(s, url, frameId === 0))
           .map(s => ({ runAt: s.runAt || 'document_idle', main: s.world === 'MAIN', code: s.js.map(j => j.code || '') })) })).catch(() => {});
       });
     }
@@ -99,7 +99,7 @@
   for (const n of ['get', 'getCurrent', 'getLastFocused', 'getAll', 'create']) raw['w' + n] = W?.[n]?.bind(W);
 
   const all = async () => (await raw.query({})).filter(t => !ours(t));
-  // Tab yang terakhir ditampilkan Madify adalah tab yang sedang dilihat pengguna.
+  // Tab yang terakhir ditampilkan Lavaro adalah tab yang sedang dilihat pengguna.
   const newest = l => l.reduce((a, t) => (!a || (t.lastAccessed || 0) > (a.lastAccessed || 0) ? t : a), undefined);
   const active = async () => newest(await all());
   const norm = (t, a) => t && { ...t, windowId: a ? a.windowId : t.windowId, active: t.id === a?.id, highlighted: t.id === a?.id, selected: t.id === a?.id };
@@ -210,7 +210,7 @@
 
   if (!self.document) {
     c.runtime.onMessage.addListener((x, from) => {
-      if (x?.madify !== 'klik' || base(from.url) !== KLIK) return;
+      if (x?.lavaro !== 'klik' || base(from.url) !== KLIK) return;
       active().then(a => { if (a) c.action?.onClicked?.dispatch?.(norm(a, a)); });
     });
   }

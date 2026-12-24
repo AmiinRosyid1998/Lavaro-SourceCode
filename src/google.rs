@@ -122,7 +122,7 @@ pub fn http_max(method: &str, url: &str, headers: &str, body: &[u8], max: usize)
     };
     let e = |e: windows::core::Error| e.to_string();
     unsafe {
-        let s = H(WinHttpOpen(w!("Madify"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0));
+        let s = H(WinHttpOpen(w!("Lavaro"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0));
         let _ = WinHttpSetTimeouts(s.0, 10_000, 10_000, 15_000, 15_000);
         let c = H(WinHttpConnect(s.0, &HSTRING::from(host), port, 0));
         let flags = if tls { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
@@ -189,7 +189,7 @@ fn wait_code(l: &TcpListener, state: &str, stop: &AtomicBool) -> Result<String, 
         let query = text.split_whitespace().nth(1).and_then(|p| p.split_once('?')).map_or("", |p| p.1);
         // Permintaan tanpa state yang cocok (favicon, situs lain) diabaikan.
         let ours = param(query, "state").as_deref() == Some(state);
-        let msg = if ours { "Madify: OK. You can close this tab. / Tab ini boleh ditutup." } else { "Madify" };
+        let msg = if ours { "Lavaro: OK. You can close this tab. / Tab ini boleh ditutup." } else { "Lavaro" };
         let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{msg}", msg.len());
         if ours {
             return param(query, "code").ok_or_else(|| "ditolak".into());
@@ -204,7 +204,7 @@ pub fn login(cfg: &Config, stop: &AtomicBool, drive: bool, open: impl FnOnce(&st
     let l = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let back = format!("http://127.0.0.1:{}", l.local_addr().map_err(|e| e.to_string())?.port());
     let (state, verifier) = (random()?, random()?);
-    // Scope drive.appdata: penyimpanan tersembunyi khusus Madify di Google Drive pengguna (untuk sync).
+    // Scope drive.appdata: penyimpanan tersembunyi khusus Lavaro di Google Drive pengguna (untuk sync).
     // access_type=offline + prompt=consent agar Google mengembalikan refresh token (untuk sync tanpa login ulang).
     let extra = if drive { "%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.appdata&access_type=offline&prompt=consent" } else { "&prompt=select_account" };
     open(&format!(
@@ -246,7 +246,7 @@ pub fn access_from_refresh(cfg: &Config, refresh: &str) -> Result<String, String
 
 /// Server Google tiruan, hanya untuk build uji. Ditetapkan saat build, bukan dibaca saat berjalan,
 /// supaya program lain tidak bisa membelokkan token pengguna lewat variabel lingkungan.
-const FAKE: Option<&str> = option_env!("MADIFY_UJI_GOOGLE");
+const FAKE: Option<&str> = option_env!("LAVARO_UJI_GOOGLE");
 
 /// Alamat REST Google Drive.
 fn drive_base() -> String {
@@ -284,7 +284,7 @@ pub fn drive_upload(token: &str, name: &str, data: &[u8]) -> Result<(), String> 
             http("PATCH", &url, &format!("{auth}\r\nContent-Type: application/json"), data)?;
         }
         None => {
-            let bound = "madifysync8b3f1";
+            let bound = "lavarosync8b3f1";
             let meta = format!("{{\"name\":{},\"parents\":[\"appDataFolder\"]}}", serde_json::Value::String(name.into()));
             let mut body = Vec::new();
             body.extend_from_slice(

@@ -7,8 +7,8 @@ Pemakaian memori|Memory usage|Uso de memoria|内存占用|استهلاك الذ�
 Unduhan|Downloads|Descargas|下载|التنزيلات
 Tampilan|Appearance|Apariencia|外观|المظهر
 Wallpaper, warna, dan tema|Themes, wallpaper, and colors|Temas, fondo y colores|主题、壁纸与颜色|السمات والخلفية والألوان
-Khas Madify|Only in Madify|Propio de Madify|Madify 特色|حصريًا في Madify
-Fitur yang lahir di Madify|Features born in Madify|Funciones nacidas en Madify|源自 Madify 的功能|ميزات وُلدت في Madify
+Khas Lavaro|Only in Lavaro|Propio de Lavaro|Lavaro 特色|حصريًا في Lavaro
+Fitur yang lahir di Lavaro|Features born in Lavaro|Funciones nacidas en Lavaro|源自 Lavaro 的功能|ميزات وُلدت في Lavaro
 Performa|Performance|Rendimiento|性能|الأداء
 Memori dan tab yang tidur|Memory and sleeping tabs|Memoria y pestañas dormidas|内存与休眠标签页|الذاكرة وعلامات التبويب النائمة
 Privasi|Privacy|Privacidad|隐私|الخصوصية
@@ -18,7 +18,7 @@ Bahasa, pencarian, dan penyimpanan|Language, search, and storage|Idioma, búsque
 Pintasan|Shortcuts|Atajos|快捷键|الاختصارات
 Semua tombol cepat|Every keyboard shortcut|Todos los atajos de teclado|所有键盘快捷键|كل اختصارات لوحة المفاتيح
 Akun|Account|Cuenta|账户|الحساب
-Profil kamu di Madify|Your Madify profile|Tu perfil de Madify|你的 Madify 个人资料|ملفك الشخصي في Madify
+Profil kamu di Lavaro|Your Lavaro profile|Tu perfil de Lavaro|你的 Lavaro 个人资料|ملفك الشخصي في Lavaro
 Tentang|About|Acerca de|关于|حول
 Versi dan mesin|Version and engine|Versión y motor|版本与引擎|الإصدار والمحرك
 Api|Fire|Fuego|火焰|نار
@@ -66,7 +66,7 @@ Riwayat dan cookie-nya ikut hangus. Ctrl+Shift+E|History and cookies burn with i
 Nyalakan|Light it|Encender|点燃|أشعلها
 Padamkan|Douse|Apagar|休眠|إخماد
 Tidurkan semua tab lain sekarang, tanpa menutupnya|Put every other tab to sleep now, without closing it|Duerme ahora las demás pestañas sin cerrarlas|立即休眠其他标签页而不关闭|تنويم كل علامات التبويب الأخرى الآن دون إغلاقها
-Aplikasi Madify {} MB, sisanya mesin web|Madify app {} MB, the rest is the web engine|App Madify {} MB, el resto es el motor web|Madify 应用 {} MB，其余为网页引擎|تطبيق Madify ‎{} MB، والباقي لمحرك الويب
+Aplikasi Lavaro {} MB, sisanya mesin web|Lavaro app {} MB, the rest is the web engine|App Lavaro {} MB, el resto es el motor web|Lavaro 应用 {} MB，其余为网页引擎|تطبيق Lavaro ‎{} MB، والباقي لمحرك الويب
 {} tab tidur  ·  {} tab belum dimuat|{} tabs asleep  ·  {} tabs not loaded|{} pestañas dormidas  ·  {} sin cargar|{} 个休眠  ·  {} 个未加载|{} علامات نائمة  ·  {} علامات غير محملة
 Rincian|Details|Detalles|详情|التفاصيل
 Mati|Off|No|关闭|إيقاف
@@ -84,17 +84,17 @@ Kecuali yang bersuara atau mengunduh|Except tabs with sound or downloads|Salvo l
 Lepas dari memori|Unload from memory|Descargar de la memoria|从内存中卸载|التفريغ من الذاكرة
 Paling hemat, tapi isian formulir hilang|Saves the most, but form input is lost|Ahorra más, pero se pierden los formularios|最省内存，但会丢失表单内容|الأكثر توفيرًا، لكن بيانات النماذج تضيع
 Blokir iklan dan pelacak|Block ads and trackers|Bloquear anuncios y rastreadores|拦截广告和跟踪器|حظر الإعلانات وأدوات التتبع
-{} permintaan diblokir sejak Madify dibuka|{} requests blocked since Madify opened|{} solicitudes bloqueadas desde que se abrió Madify|自启动以来已拦截 {} 个请求|تم حظر {} من الطلبات منذ فتح Madify
+{} permintaan diblokir sejak Lavaro dibuka|{} requests blocked since Lavaro opened|{} solicitudes bloqueadas desde que se abrió Lavaro|自启动以来已拦截 {} 个请求|تم حظر {} من الطلبات منذ فتح Lavaro
 {} halaman tersimpan di komputer ini|{} pages saved on this computer|{} páginas guardadas en este equipo|此电脑上保存了 {} 个页面|{} من الصفحات محفوظة على هذا الكمبيوتر
 Hapus riwayat|Clear history|Borrar historial|清除历史|محو السجل
 Cookie, cache, dan data situs|Cookies, cache, and site data|Cookies, caché y datos de sitios|Cookie、缓存和网站数据|ملفات تعريف الارتباط وذاكرة التخزين المؤقت وبيانات المواقع
-Kamu akan keluar dari semua akun di Madify|You will be signed out of every site|Se cerrará la sesión en todos los sitios|你将退出所有网站的登录|سيتم تسجيل خروجك من كل المواقع في Madify
+Kamu akan keluar dari semua akun di Lavaro|You will be signed out of every site|Se cerrará la sesión en todos los sitios|你将退出所有网站的登录|سيتم تسجيل خروجك من كل المواقع في Lavaro
 Hapus data|Clear data|Borrar datos|清除数据|محو البيانات
 Bahasa|Language|Idioma|语言|اللغة
-Bahasa halaman web ikut berubah setelah Madify dibuka ulang|Websites follow after Madify restarts|Los sitios web cambian al reiniciar Madify|网页语言在重启 Madify 后生效|تتبعها لغة المواقع بعد إعادة تشغيل Madify
+Bahasa halaman web ikut berubah setelah Lavaro dibuka ulang|Websites follow after Lavaro restarts|Los sitios web cambian al reiniciar Lavaro|网页语言在重启 Lavaro 后生效|تتبعها لغة المواقع بعد إعادة تشغيل Lavaro
 Mesin pencari|Search engine|Buscador|搜索引擎|محرك البحث
 Dipakai saat ketikan bukan alamat|Used when what you type is not an address|Se usa cuando no escribes una dirección|输入内容不是网址时使用|يُستخدم عندما لا يكون ما تكتبه عنوانًا
-Pulihkan tab saat Madify dibuka|Restore tabs when Madify opens|Restaurar pestañas al abrir Madify|启动时恢复标签页|استعادة علامات التبويب عند فتح Madify
+Pulihkan tab saat Lavaro dibuka|Restore tabs when Lavaro opens|Restaurar pestañas al abrir Lavaro|启动时恢复标签页|استعادة علامات التبويب عند فتح Lavaro
 Halaman baru dimuat ketika tabnya diklik|Pages load only when you click their tab|Las páginas se cargan al hacer clic|点击标签页时才加载|لا تُحمّل الصفحة إلا عند النقر على علامتها
 Folder data|Data folder|Carpeta de datos|数据文件夹|مجلد البيانات
 Buka folder|Open folder|Abrir carpeta|打开文件夹|فتح المجلد
@@ -146,11 +146,11 @@ Hapus|Delete|Eliminar|删除|حذف
 Tab ini masih mengunduh berkas. Tutup dan batalkan unduhannya?|This tab is still downloading a file. Close it and cancel the download?|Esta pestaña sigue descargando. ¿Cerrarla y cancelar la descarga?|此标签页仍在下载文件。要关闭并取消下载吗？|ما زالت هذه العلامة تنزّل ملفًا. هل تريد إغلاقها وإلغاء التنزيل؟
 Masih ada unduhan yang berjalan. Keluar dan batalkan unduhannya?|Downloads are still running. Exit and cancel them?|Aún hay descargas en curso. ¿Salir y cancelarlas?|仍有下载正在进行。要退出并取消吗？|ما زالت هناك تنزيلات جارية. هل تريد الخروج وإلغاءها؟
 Hapus semua riwayat? Tindakan ini tidak bisa dibatalkan.|Clear all history? This cannot be undone.|¿Borrar todo el historial? No se puede deshacer.|清除所有历史记录？此操作无法撤销。|هل تريد محو السجل كله؟ لا يمكن التراجع عن ذلك.
-Hapus semua cookie, cache, data situs, dan password tersimpan? Kamu akan keluar dari semua akun di Madify.|Delete all cookies, cache, site data, and saved passwords? You will be signed out of every account in Madify.|¿Borrar todas las cookies, la caché, los datos de sitios y las contraseñas guardadas? Se cerrará la sesión de todas tus cuentas en Madify.|删除所有 Cookie、缓存、网站数据和已保存的密码？你将退出 Madify 中的所有账户。|هل تريد حذف كل ملفات تعريف الارتباط وذاكرة التخزين المؤقت وبيانات المواقع وكلمات المرور المحفوظة؟ سيتم تسجيل خروجك من كل الحسابات في Madify.
+Hapus semua cookie, cache, data situs, dan password tersimpan? Kamu akan keluar dari semua akun di Lavaro.|Delete all cookies, cache, site data, and saved passwords? You will be signed out of every account in Lavaro.|¿Borrar todas las cookies, la caché, los datos de sitios y las contraseñas guardadas? Se cerrará la sesión de todas tus cuentas en Lavaro.|删除所有 Cookie、缓存、网站数据和已保存的密码？你将退出 Lavaro 中的所有账户。|هل تريد حذف كل ملفات تعريف الارتباط وذاكرة التخزين المؤقت وبيانات المواقع وكلمات المرور المحفوظة؟ سيتم تسجيل خروجك من كل الحسابات في Lavaro.
 Halaman tidak bisa dibuka.|The page could not be opened.|No se pudo abrir la página.|无法打开页面。|تعذر فتح الصفحة.
 Mesin web (WebView2 Runtime) tidak bisa dijalankan. Pastikan sudah terpasang dan disk tidak penuh.|The web engine (WebView2 Runtime) could not start. Make sure it is installed and the disk is not full.|El motor web (WebView2 Runtime) no pudo iniciarse. Comprueba que esté instalado y que haya espacio.|网页引擎（WebView2 Runtime）无法启动。请确认已安装且磁盘未满。|تعذر تشغيل محرك الويب (WebView2 Runtime). تأكد من تثبيته ومن أن القرص غير ممتلئ.
 Alamat tidak valid:|Invalid address:|Dirección no válida:|网址无效：|عنوان غير صالح:
-Data Madify gagal disimpan. Periksa ruang kosong di disk.|Madify could not save its data. Check the free disk space.|Madify no pudo guardar sus datos. Revisa el espacio en disco.|Madify 无法保存数据。请检查磁盘空间。|تعذر على Madify حفظ بياناته. تحقق من المساحة الخالية على القرص.
+Data Lavaro gagal disimpan. Periksa ruang kosong di disk.|Lavaro could not save its data. Check the free disk space.|Lavaro no pudo guardar sus datos. Revisa el espacio en disco.|Lavaro 无法保存数据。请检查磁盘空间。|تعذر على Lavaro حفظ بياناته. تحقق من المساحة الخالية على القرص.
 Mesin web berhenti berulang kali. Tab dikembalikan ke home page.|The web engine keeps stopping. The tab went back to the home page.|El motor web se detiene una y otra vez. La pestaña volvió al inicio.|网页引擎反复停止。标签页已返回主页。|يتوقف محرك الويب مرارًا. عادت العلامة إلى الصفحة الرئيسية.
 Cookie, cache, dan data situs dihapus.|Cookies, cache, and site data were cleared.|Se borraron las cookies, la caché y los datos.|Cookie、缓存和网站数据已清除。|تم محو ملفات تعريف الارتباط وذاكرة التخزين المؤقت وبيانات المواقع.
 Buka satu situs dulu, lalu coba lagi. Mesin web sedang tidak menyala.|Open any website first, then try again. The web engine is not running.|Abre un sitio web e inténtalo de nuevo. El motor web no está activo.|请先打开任意网站再重试。网页引擎未运行。|افتح أي موقع أولًا ثم حاول مرة أخرى. محرك الويب لا يعمل الآن.
@@ -158,7 +158,7 @@ Buka halaman web dulu untuk memakai fitur ini.|Open a web page first to use this
 Gambar itu tidak bisa dibaca. Pakai berkas JPG, PNG, atau BMP.|That image could not be read. Use a JPG, PNG, or BMP file.|No se pudo leer la imagen. Usa un archivo JPG, PNG o BMP.|无法读取该图片。请使用 JPG、PNG 或 BMP 文件。|تعذرت قراءة الصورة. استخدم ملف JPG أو PNG أو BMP.
 Wallpaper gagal disimpan.|The wallpaper could not be saved.|No se pudo guardar el fondo.|无法保存壁纸。|تعذر حفظ الخلفية.
 Jendela privat gagal dibuka.|The private window could not be opened.|No se pudo abrir la ventana privada.|无法打开隐私窗口。|تعذر فتح النافذة الخاصة.
-Aplikasi Madify (Rust)|Madify app (Rust)|App Madify (Rust)|Madify 应用（Rust）|تطبيق Madify (Rust)
+Aplikasi Lavaro (Rust)|Lavaro app (Rust)|App Lavaro (Rust)|Lavaro 应用（Rust）|تطبيق Lavaro (Rust)
 Mesin web: induk|Web engine: main|Motor web: principal|网页引擎：主进程|محرك الويب: الرئيسي
 Mesin web: halaman|Web engine: page|Motor web: página|网页引擎：页面|محرك الويب: صفحة
 Mesin web: grafis (GPU)|Web engine: graphics (GPU)|Motor web: gráficos (GPU)|网页引擎：图形（GPU）|محرك الويب: الرسوميات (GPU)
@@ -190,14 +190,14 @@ Berkasnya sudah tidak ada di folder unduhan.|The file is no longer in the downlo
 {} dtk|{} s|{} s|{} 秒|{} ث
 {} mnt {} dtk|{} min {} s|{} min {} s|{} 分 {} 秒|{} د {} ث
 {} jam {} mnt|{} h {} min|{} h {} min|{} 小时 {} 分|{} س {} د
-Selamat datang di Madify|Welcome to Madify|Te damos la bienvenida a Madify|欢迎使用 Madify|مرحبًا بك في Madify
+Selamat datang di Lavaro|Welcome to Lavaro|Te damos la bienvenida a Lavaro|欢迎使用 Lavaro|مرحبًا بك في Lavaro
 Ringan, hangat, dan sepenuhnya milikmu|Light, warm, and all yours|Ligero, cálido y todo tuyo|轻巧、温暖，完全属于你|خفيف ودافئ، وملكك بالكامل
 Mulai|Get started|Empezar|开始|ابدأ
 Pilih suasanamu|Pick your mood|Elige tu ambiente|选择你的风格|اختر أجواءك
 Wallpaper di belakang langsung ikut berubah|The wallpaper behind changes as you choose|El fondo cambia mientras eliges|背后的壁纸会随选择变化|تتغير الخلفية فورًا مع اختيارك
 Atur sesukamu|Make it yours|Hazlo tuyo|随心设置|اضبطه كما تحب
 Semua ini bisa diubah lagi di Pengaturan|You can change all of this later in Settings|Podrás cambiarlo todo en Ajustes|以后都可在设置中更改|يمكنك تغيير كل هذا لاحقًا من الإعدادات
-Siapa yang memakai Madify?|Who is using Madify?|¿Quién usa Madify?|谁在使用 Madify？|من يستخدم Madify؟
+Siapa yang memakai Lavaro?|Who is using Lavaro?|¿Quién usa Lavaro?|谁在使用 Lavaro？|من يستخدم Lavaro؟
 Masuk kalau mau disapa dengan namamu. Boleh dilewati.|Sign in to be greeted by name. You can skip this.|Inicia sesión para un saludo con tu nombre. Puedes omitirlo.|登录后将以你的名字问候。可以跳过。|سجّل الدخول ليرحب بك باسمك. يمكنك تخطي ذلك.
 Kembali|Back|Atrás|返回|رجوع
 Lanjutkan|Continue|Continuar|继续|متابعة
@@ -205,12 +205,12 @@ Lewati|Skip|Omitir|跳过|تخطٍّ
 Mulai jelajah|Start browsing|Empezar a navegar|开始浏览|ابدأ التصفح
 Masuk dengan Google|Sign in with Google|Iniciar sesión con Google|使用 Google 登录|تسجيل الدخول باستخدام Google
 Belum masuk|Not signed in|Sin iniciar sesión|未登录|لم تسجّل الدخول
-Nama dan foto profilmu tampil di Madify|Your name and photo appear in Madify|Tu nombre y foto aparecen en Madify|你的名字和头像将显示在 Madify 中|يظهر اسمك وصورتك في Madify
+Nama dan foto profilmu tampil di Lavaro|Your name and photo appear in Lavaro|Tu nombre y foto aparecen en Lavaro|你的名字和头像将显示在 Lavaro 中|يظهر اسمك وصورتك في Lavaro
 Keluar dari akun|Sign out|Cerrar sesión|退出登录|تسجيل الخروج
 Menunggu di browser…|Waiting in your browser…|Esperando en tu navegador…|正在浏览器中等待…|بانتظار المتصفح…
 Selesaikan login di browser yang baru terbuka|Finish signing in in the browser that just opened|Termina de iniciar sesión en el navegador que se abrió|请在刚打开的浏览器中完成登录|أكمل تسجيل الدخول في المتصفح الذي فُتح للتو
 Login Google belum aktif: berkas google.json belum ada|Google sign-in is not set up yet: google.json is missing|El inicio con Google no está configurado: falta google.json|Google 登录尚未配置：缺少 google.json|تسجيل الدخول باستخدام Google غير مُعد بعد: ملف google.json غير موجود
-Login Google butuh berkas google.json dari Google Cloud di samping Madify.exe. Langkahnya ada di README.md.|Google sign-in needs a google.json file from Google Cloud next to Madify.exe. The steps are in README.md.|El inicio con Google necesita un archivo google.json de Google Cloud junto a Madify.exe. Los pasos están en README.md.|Google 登录需要将 Google Cloud 的 google.json 放在 Madify.exe 旁边。步骤见 README.md。|يحتاج تسجيل الدخول باستخدام Google إلى ملف google.json من Google Cloud بجانب Madify.exe. الخطوات في README.md.
+Login Google butuh berkas google.json dari Google Cloud di samping Lavaro.exe. Langkahnya ada di README.md.|Google sign-in needs a google.json file from Google Cloud next to Lavaro.exe. The steps are in README.md.|El inicio con Google necesita un archivo google.json de Google Cloud junto a Lavaro.exe. Los pasos están en README.md.|Google 登录需要将 Google Cloud 的 google.json 放在 Lavaro.exe 旁边。步骤见 README.md。|يحتاج تسجيل الدخول باستخدام Google إلى ملف google.json من Google Cloud بجانب Lavaro.exe. الخطوات في README.md.
 Login gagal. Coba lagi.|Sign-in failed. Try again.|No se pudo iniciar sesión. Inténtalo de nuevo.|登录失败，请重试。|فشل تسجيل الدخول. حاول مرة أخرى.
 Privasi akun|Account privacy|Privacidad de la cuenta|账户隐私|خصوصية الحساب
 Tema|Theme|Tema|主题|السمة
@@ -221,7 +221,7 @@ Matcha|Matcha|Matcha|抹茶|ماتشا
 Kopi|Coffee|Café|咖啡|قهوة
 Grafit|Graphite|Grafito|石墨|غرافيت
 DNS|DNS|DNS|DNS|DNS
-Server alamat yang dipakai Madify|The address server Madify uses|El servidor de direcciones de Madify|Madify 使用的域名服务器|خادم العناوين الذي يستخدمه Madify
+Server alamat yang dipakai Lavaro|The address server Lavaro uses|El servidor de direcciones de Lavaro|Lavaro 使用的域名服务器|خادم العناوين الذي يستخدمه Lavaro
 Sistem|System|Sistema|系统|النظام
 Ikut pengaturan Windows|Follows Windows settings|Sigue los ajustes de Windows|跟随 Windows 设置|يتبع إعدادات Windows
 Blokir situs berbahaya|Blocks harmful sites|Bloquea sitios dañinos|拦截恶意网站|يحظر المواقع الضارة
@@ -236,52 +236,52 @@ Terapkan|Apply|Aplicar|应用|تطبيق
 DNS bawaan sistem dipakai|Using the system DNS|Usando el DNS del sistema|正在使用系统 DNS|يُستخدم DNS الخاص بالنظام
 DNS pilihanmu dipakai|Using your chosen DNS|Usando el DNS que elegiste|正在使用你选择的 DNS|يُستخدم DNS الذي اخترته
 DNS Windows kamu tidak diubah|Your Windows DNS is not changed|No se cambia el DNS de Windows|不会更改 Windows 的 DNS|لم يتغير DNS في Windows
-Terenkripsi, dan hanya berlaku di Madify|Encrypted, and only inside Madify|Cifrado, y solo dentro de Madify|已加密，仅在 Madify 内生效|مشفّر، وداخل Madify فقط
+Terenkripsi, dan hanya berlaku di Lavaro|Encrypted, and only inside Lavaro|Cifrado, y solo dentro de Lavaro|已加密，仅在 Lavaro 内生效|مشفّر، وداخل Lavaro فقط
 Tunggu unduhan selesai dulu, lalu coba lagi.|Wait for the downloads to finish, then try again.|Espera a que terminen las descargas e inténtalo de nuevo.|请等待下载完成后再试。|انتظر حتى تنتهي التنزيلات ثم حاول مرة أخرى.
 Alamat ini tidak ditemukan|This address was not found|No se encontró esta dirección|找不到此网址|لم يُعثر على هذا العنوان
 Periksa ejaannya, koneksi internet, atau pilihan DNS|Check the spelling, your connection, or your DNS choice|Revisa la ortografía, la conexión o el DNS|请检查拼写、网络连接或 DNS 设置|تحقق من الكتابة أو الاتصال أو اختيار DNS
 Situs ini terlalu lama menjawab|This site took too long to answer|Este sitio tardó demasiado en responder|此网站响应时间过长|استغرق هذا الموقع وقتًا طويلًا في الرد
 Coba lagi sebentar lagi|Try again in a moment|Inténtalo de nuevo en un momento|请稍后重试|حاول مرة أخرى بعد قليل
 Koneksi ke situs ini tidak aman|The connection to this site is not secure|La conexión con este sitio no es segura|与此网站的连接不安全|الاتصال بهذا الموقع غير آمن
-Sertifikatnya bermasalah, jadi Madify tidak membukanya|Its certificate has a problem, so Madify did not open it|Su certificado tiene un problema y Madify no lo abrió|其证书存在问题，因此 Madify 未打开它|توجد مشكلة في شهادته، لذلك لم يفتحه Madify
+Sertifikatnya bermasalah, jadi Lavaro tidak membukanya|Its certificate has a problem, so Lavaro did not open it|Su certificado tiene un problema y Lavaro no lo abrió|其证书存在问题，因此 Lavaro 未打开它|توجد مشكلة في شهادته، لذلك لم يفتحه Lavaro
 Situs ini tidak bisa dihubungi|This site can't be reached|No se puede acceder a este sitio|无法访问此网站|يتعذر الوصول إلى هذا الموقع
 Periksa koneksi internet, lalu coba lagi|Check your internet connection, then try again|Revisa tu conexión a internet e inténtalo de nuevo|请检查网络连接后重试|تحقق من اتصال الإنترنت ثم حاول مرة أخرى
 Coba lagi|Try again|Reintentar|重试|حاول مرة أخرى
 Pilih DNS|Choose DNS|Elegir DNS|选择 DNS|اختر DNS
 Beri tahu versi baru|Tell me about new versions|Avisar de nuevas versiones|有新版本时通知我|أخبرني بالإصدارات الجديدة
-Madify menanyakan rilis terbaru ke GitHub|Madify asks GitHub for the latest release|Madify consulta en GitHub la última versión|Madify 向 GitHub 查询最新版本|يسأل Madify موقع GitHub عن أحدث إصدار
-Madify {} sudah tersedia|Madify {} is available|Madify {} ya está disponible|Madify {} 已发布|يتوفر Madify {}
-Madify dibuka ulang setelah diperbarui, tab kamu tetap ada|Madify reopens after updating, and your tabs stay|Madify se reabre tras actualizarse y conserva tus pestañas|更新后 Madify 会重新打开，标签页会保留|يُعاد فتح Madify بعد التحديث، وتبقى علاماتك كما هي
+Lavaro menanyakan rilis terbaru ke GitHub|Lavaro asks GitHub for the latest release|Lavaro consulta en GitHub la última versión|Lavaro 向 GitHub 查询最新版本|يسأل Lavaro موقع GitHub عن أحدث إصدار
+Lavaro {} sudah tersedia|Lavaro {} is available|Lavaro {} ya está disponible|Lavaro {} 已发布|يتوفر Lavaro {}
+Lavaro dibuka ulang setelah diperbarui, tab kamu tetap ada|Lavaro reopens after updating, and your tabs stay|Lavaro se reabre tras actualizarse y conserva tus pestañas|更新后 Lavaro 会重新打开，标签页会保留|يُعاد فتح Lavaro بعد التحديث، وتبقى علاماتك كما هي
 Perbarui|Update|Actualizar|更新|تحديث
 Mengunduh…|Downloading…|Descargando…|正在下载…|جارٍ التنزيل…
 Pembaruan gagal. Coba lagi nanti.|The update failed. Try again later.|La actualización falló. Inténtalo más tarde.|更新失败，请稍后重试。|فشل التحديث. حاول لاحقًا.
-Pasang Madify|Install Madify|Instalar Madify|安装 Madify|تثبيت Madify
+Pasang Lavaro|Install Lavaro|Instalar Lavaro|安装 Lavaro|تثبيت Lavaro
 Browser ringan yang ditulis dengan Rust|A light browser written in Rust|Un navegador ligero escrito en Rust|用 Rust 编写的轻量浏览器|متصفح خفيف مكتوب بلغة Rust
 Pintasan di desktop|Desktop shortcut|Acceso en el escritorio|桌面快捷方式|اختصار على سطح المكتب
 Pintasan di menu Start|Start menu shortcut|Acceso en el menú Inicio|开始菜单快捷方式|اختصار في قائمة ابدأ
 Pasang sekarang|Install now|Instalar ahora|立即安装|تثبيت الآن
 Menyalakan api…|Lighting the fire…|Encendiendo el fuego…|正在点燃火焰…|جارٍ إشعال النار…
-Memperbarui Madify…|Updating Madify…|Actualizando Madify…|正在更新 Madify…|جارٍ تحديث Madify…
-Madify siap dipakai|Madify is ready|Madify está listo|Madify 已准备就绪|Madify جاهز
+Memperbarui Lavaro…|Updating Lavaro…|Actualizando Lavaro…|正在更新 Lavaro…|جارٍ تحديث Lavaro…
+Lavaro siap dipakai|Lavaro is ready|Lavaro está listo|Lavaro 已准备就绪|Lavaro جاهز
 Selamat menjelajah|Enjoy browsing|Disfruta navegando|尽情浏览吧|تصفحًا ممتعًا
-Buka Madify|Open Madify|Abrir Madify|打开 Madify|فتح Madify
-Copot Madify|Uninstall Madify|Desinstalar Madify|卸载 Madify|إزالة تثبيت Madify
+Buka Lavaro|Open Lavaro|Abrir Lavaro|打开 Lavaro|فتح Lavaro
+Copot Lavaro|Uninstall Lavaro|Desinstalar Lavaro|卸载 Lavaro|إزالة تثبيت Lavaro
 Aplikasi dan pintasannya akan dihapus dari komputer ini|The app and its shortcuts will be removed from this computer|Se eliminarán la app y sus accesos de este equipo|将从此电脑移除应用及其快捷方式|سيُزال التطبيق واختصاراته من هذا الكمبيوتر
 Hapus juga bookmark, riwayat, dan pengaturan|Also delete bookmarks, history, and settings|Borrar también marcadores, historial y ajustes|同时删除书签、历史和设置|حذف الإشارات المرجعية والسجل والإعدادات أيضًا
 Copot|Uninstall|Desinstalar|卸载|إزالة التثبيت
-Tidak jadi|Keep Madify|Conservar Madify|保留 Madify|الاحتفاظ بـ Madify
+Tidak jadi|Keep Lavaro|Conservar Lavaro|保留 Lavaro|الاحتفاظ بـ Lavaro
 Memadamkan api…|Putting out the fire…|Apagando el fuego…|正在熄灭火焰…|جارٍ إخماد النار…
-Madify sudah dicopot|Madify was removed|Madify se ha eliminado|Madify 已卸载|أُزيل Madify
-Terima kasih sudah memakai Madify|Thank you for using Madify|Gracias por usar Madify|感谢使用 Madify|شكرًا لاستخدامك Madify
+Lavaro sudah dicopot|Lavaro was removed|Lavaro se ha eliminado|Lavaro 已卸载|أُزيل Lavaro
+Terima kasih sudah memakai Lavaro|Thank you for using Lavaro|Gracias por usar Lavaro|感谢使用 Lavaro|شكرًا لاستخدامك Lavaro
 Data kamu tetap disimpan di komputer ini|Your data is still kept on this computer|Tus datos siguen en este equipo|你的数据仍保留在此电脑上|ما زالت بياناتك محفوظة على هذا الكمبيوتر
 Tutup|Close|Cerrar|关闭|إغلاق
-Tutup Madify dulu, lalu coba lagi|Close Madify first, then try again|Cierra Madify e inténtalo de nuevo|请先关闭 Madify，然后重试|أغلق Madify أولًا ثم حاول مرة أخرى
+Tutup Lavaro dulu, lalu coba lagi|Close Lavaro first, then try again|Cierra Lavaro e inténtalo de nuevo|请先关闭 Lavaro，然后重试|أغلق Lavaro أولًا ثم حاول مرة أخرى
 Pemasangan gagal|The installation failed|La instalación falló|安装失败|فشل التثبيت
 Pencopotan gagal|The uninstall failed|La desinstalación falló|卸载失败|فشلت إزالة التثبيت
 Perlu WebView2 Runtime dari Microsoft untuk membuka situs|Opening websites needs Microsoft's WebView2 Runtime|Para abrir sitios hace falta WebView2 Runtime de Microsoft|打开网站需要 Microsoft 的 WebView2 Runtime|يتطلب فتح المواقع WebView2 Runtime من Microsoft
-Perbarui Madify|Update Madify|Actualizar Madify|更新 Madify|تحديث Madify
+Perbarui Lavaro|Update Lavaro|Actualizar Lavaro|更新 Lavaro|تحديث Lavaro
 Versi {} terpasang, versi {} siap dipasang|Version {} is installed, version {} is ready|Tienes la versión {}, la {} está lista|已安装版本 {}，可更新到版本 {}|الإصدار {} مثبّت، والإصدار {} جاهز للتثبيت
-Madify sudah terpasang|Madify is already installed|Madify ya está instalado|Madify 已安装|Madify مثبّت بالفعل
+Lavaro sudah terpasang|Lavaro is already installed|Lavaro ya está instalado|Lavaro 已安装|Lavaro مثبّت بالفعل
 Versi {}, sama dengan installer ini|Version {}, the same as this installer|Versión {}, la misma que este instalador|版本 {}，与此安装程序相同|الإصدار {}، وهو نفس إصدار برنامج التثبيت هذا
 Versi {} lebih baru dari installer ini ({})|Version {} is newer than this installer ({})|La versión {} es más reciente que este instalador ({})|版本 {} 比此安装程序 ({}) 更新|الإصدار {} أحدث من برنامج التثبيت هذا ({})
 Pasang ulang|Reinstall|Reinstalar|重新安装|إعادة التثبيت
@@ -289,8 +289,8 @@ Tab vertikal|Vertical tabs|Pestañas verticales|垂直标签页|علامات ت�
 Tab mendatar|Horizontal tabs|Pestañas horizontales|水平标签页|علامات تبويب أفقية
 Tab berjajar ke bawah di sisi kiri. Ctrl+Shift+,|Tabs run down the left side. Ctrl+Shift+,|Las pestañas van en el lado izquierdo. Ctrl+Shift+,|标签页显示在左侧。Ctrl+Shift+,|تصطف العلامات عموديًا على الجانب الأيسر. Ctrl+Shift+,
 Browser default|Default browser|Navegador predeterminado|默认浏览器|المتصفح الافتراضي
-Tautan dari aplikasi lain dibuka di Madify|Links from other apps open in Madify|Los enlaces de otras aplicaciones se abren en Madify|其他应用中的链接会在 Madify 中打开|تُفتح روابط التطبيقات الأخرى في Madify
-Buka pengaturan Windows, lalu pilih Madify|Opens Windows settings, where you choose Madify|Abre la configuración de Windows para elegir Madify|打开 Windows 设置并选择 Madify|يفتح إعدادات Windows حيث تختار Madify
+Tautan dari aplikasi lain dibuka di Lavaro|Links from other apps open in Lavaro|Los enlaces de otras aplicaciones se abren en Lavaro|其他应用中的链接会在 Lavaro 中打开|تُفتح روابط التطبيقات الأخرى في Lavaro
+Buka pengaturan Windows, lalu pilih Lavaro|Opens Windows settings, where you choose Lavaro|Abre la configuración de Windows para elegir Lavaro|打开 Windows 设置并选择 Lavaro|يفتح إعدادات Windows حيث تختار Lavaro
 Jadikan default|Make default|Predeterminar|设为默认|تعيين كافتراضي
 Pengaturan Windows tidak bisa dibuka.|Windows settings could not be opened.|No se pudo abrir la configuración de Windows.|无法打开 Windows 设置。|تعذر فتح إعدادات Windows.
 Impor bookmark|Import bookmarks|Importar marcadores|导入书签|استيراد الإشارات المرجعية
@@ -303,7 +303,7 @@ Tidak ada video yang bisa dipindah di halaman ini. Putar videonya dulu, lalu cob
 Ekstensi|Extensions|Extensiones|扩展程序|الإضافات
 {} terpasang|{} installed|{} instaladas|已安装 {} 个|{} مثبّتة
 Terpasang|Installed|Instalada|已安装|مثبّتة
-Pasang di Madify|Add to Madify|Añadir a Madify|添加到 Madify|أضف إلى Madify
+Pasang di Lavaro|Add to Lavaro|Añadir a Lavaro|添加到 Lavaro|أضف إلى Lavaro
 Pasang|Install|Instalar|安装|تثبيت
 Pasang {}?|Install {}?|¿Instalar {}?|安装 {}？|هل تريد تثبيت {}؟
 Ekstensi ini bisa:|This extension can:|Esta extensión puede:|此扩展程序可以：|يمكن لهذه الإضافة:
@@ -319,7 +319,7 @@ Mengatur ekstensi lain|Manage other extensions|Gestionar otras extensiones|管�
 Paket ekstensinya rusak.|The extension package is damaged.|El paquete de la extensión está dañado.|扩展程序包已损坏。|حزمة الإضافة تالفة.
 Ini tema atau aplikasi Chrome, bukan ekstensi.|This is a Chrome theme or app, not an extension.|Esto es un tema o una aplicación de Chrome, no una extensión.|这是 Chrome 主题或应用，不是扩展程序。|هذه سمة أو تطبيق Chrome وليست إضافة.
 Ekstensi ini memakai format lama (Manifest V2) yang sudah tidak didukung mesin Chromium.|This extension uses the old Manifest V2 format, which the Chromium engine no longer supports.|Esta extensión usa el formato antiguo Manifest V2, que el motor Chromium ya no admite.|此扩展程序使用旧的 Manifest V2 格式，Chromium 引擎已不再支持。|تستخدم هذه الإضافة صيغة Manifest V2 القديمة التي لم يعد محرك Chromium يدعمها.
-Chrome Web Store tidak menyediakan ekstensi ini untuk Madify.|Chrome Web Store does not offer this extension to Madify.|Chrome Web Store no ofrece esta extensión para Madify.|Chrome 应用商店未向 Madify 提供此扩展程序。|لا يوفر Chrome Web Store هذه الإضافة لـ Madify.
+Chrome Web Store tidak menyediakan ekstensi ini untuk Lavaro.|Chrome Web Store does not offer this extension to Lavaro.|Chrome Web Store no ofrece esta extensión para Lavaro.|Chrome 应用商店未向 Lavaro 提供此扩展程序。|لا يوفر Chrome Web Store هذه الإضافة لـ Lavaro.
 Ekstensi tidak bisa dipasang.|The extension could not be installed.|No se pudo instalar la extensión.|无法安装扩展程序。|تعذر تثبيت الإضافة.
 {} sudah terpasang. Muat ulang halaman yang sudah terbuka supaya ikut berjalan di sana.|{} is installed. Reload pages that are already open to use it there.|{} está instalada. Recarga las páginas abiertas para usarla en ellas.|{} 已安装。重新加载已打开的页面即可使用。|تم تثبيت {}. أعد تحميل الصفحات المفتوحة لاستخدامها هناك.
 Hapus {}? Pengaturan ekstensi ini ikut terhapus.|Remove {}? Its settings will be deleted too.|¿Eliminar {}? También se borrará su configuración.|删除 {}？其设置也会一并删除。|هل تريد إزالة {}؟ ستُحذف إعداداتها أيضًا.
@@ -327,7 +327,7 @@ Kelola ekstensi|Manage extensions|Gestionar extensiones|管理扩展程序|إد�
 Muat dari berkas .crx|Load from .crx file|Cargar desde archivo .crx|从 .crx 文件加载|تحميل من ملف ‎.crx
 Pilih berkas ekstensi (.crx)|Choose extension file (.crx)|Elige el archivo de extensión (.crx)|选择扩展程序文件 (.crx)|اختر ملف الإضافة (.crx)
 Ekstensi tidak berjalan di jendela privat.|Extensions do not run in private windows.|Las extensiones no funcionan en ventanas privadas.|扩展程序不会在隐私窗口中运行。|لا تعمل الإضافات في النوافذ الخاصة.
-Belum ada ekstensi. Buka Chrome Web Store, pilih satu, lalu klik Pasang di Madify.|No extensions yet. Open Chrome Web Store, pick one, then click Add to Madify.|Aún no hay extensiones. Abre Chrome Web Store, elige una y haz clic en Añadir a Madify.|还没有扩展程序。打开 Chrome 应用商店，选择一个，然后点击“添加到 Madify”。|لا توجد إضافات بعد. افتح Chrome Web Store واختر واحدة ثم انقر على «أضف إلى Madify».
+Belum ada ekstensi. Buka Chrome Web Store, pilih satu, lalu klik Pasang di Lavaro.|No extensions yet. Open Chrome Web Store, pick one, then click Add to Lavaro.|Aún no hay extensiones. Abre Chrome Web Store, elige una y haz clic en Añadir a Lavaro.|还没有扩展程序。打开 Chrome 应用商店，选择一个，然后点击“添加到 Lavaro”。|لا توجد إضافات بعد. افتح Chrome Web Store واختر واحدة ثم انقر على «أضف إلى Lavaro».
 Tambah|Add|Añadir|添加|إضافة
 Tambah bookmark|Add bookmark|Añadir marcador|添加书签|إضافة إشارة مرجعية
 Nama|Name|Nombre|名称|الاسم
@@ -369,7 +369,7 @@ Buat|Create|Crear|创建|إنشاء
 Tiap profil punya bookmark, riwayat, dan akun sendiri|Each profile has its own bookmarks, history, and account|Cada perfil tiene sus propios marcadores, historial y cuenta|每个用户配置都有自己的书签、历史记录和账户|لكل ملف شخصي إشاراته المرجعية وسجله وحسابه
 {} perlu menyalakan ulang mesin web supaya bisa mengatur suara tab. Semua tab akan dimuat ulang. Lanjutkan sekarang?|{} needs to restart the web engine before it can control tab audio. All tabs will reload. Continue now?|{} necesita reiniciar el motor web para controlar el audio de las pestañas. Se recargarán todas las pestañas. ¿Continuar ahora?|{} 需要重启网页引擎才能控制标签页声音。所有标签页都会重新加载。现在继续吗？|يحتاج {} إلى إعادة تشغيل محرك الويب ليتحكم في صوت العلامات. سيعاد تحميل كل العلامات. هل تريد المتابعة الآن؟
 Nyalakan ulang|Restart|Reiniciar|重启|إعادة التشغيل
-Setelan mesin web belum berlaku karena jendela privat masih terbuka. Tutup jendela privat, lalu buka ulang Madify.|The web engine setting is not active yet because a private window is still open. Close the private window, then reopen Madify.|El ajuste del motor web aún no está activo porque hay una ventana privada abierta. Ciérrala y vuelve a abrir Madify.|由于隐私窗口仍处于打开状态，网页引擎设置尚未生效。请关闭隐私窗口，然后重新打开 Madify。|لم يُطبَّق إعداد محرك الويب بعد لأن نافذة خاصة ما زالت مفتوحة. أغلقها ثم أعد فتح Madify.
+Setelan mesin web belum berlaku karena jendela privat masih terbuka. Tutup jendela privat, lalu buka ulang Lavaro.|The web engine setting is not active yet because a private window is still open. Close the private window, then reopen Lavaro.|El ajuste del motor web aún no está activo porque hay una ventana privada abierta. Ciérrala y vuelve a abrir Lavaro.|由于隐私窗口仍处于打开状态，网页引擎设置尚未生效。请关闭隐私窗口，然后重新打开 Lavaro。|لم يُطبَّق إعداد محرك الويب بعد لأن نافذة خاصة ما زالت مفتوحة. أغلقها ثم أعد فتح Lavaro.
 Dari berkas HTML…|From an HTML file…|Desde un archivo HTML…|从 HTML 文件导入…|من ملف HTML…
 Ekspor bookmark|Export bookmarks|Exportar marcadores|导出书签|تصدير الإشارات المرجعية
 Berkas HTML yang bisa dibuka browser lain|An HTML file that other browsers can open|Un archivo HTML que otros navegadores pueden abrir|其他浏览器可以打开的 HTML 文件|ملف HTML يمكن للمتصفحات الأخرى فتحه
