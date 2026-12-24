@@ -1,4 +1,4 @@
-//! Installer dan uninstaller Lavaro. Satu exe, tampilannya digambar sendiri dengan tema bawaan (Api).
+//! Installer dan uninstaller Lavaro. Satu exe, tampilannya digambar sendiri: satu panel kaca buram di atas lukisan gunung.
 //! Lava di latar mengikuti kemajuan: menyala saat memasang, padam saat mencopot.
 #![windows_subsystem = "windows"]
 #![allow(dead_code)]
@@ -30,10 +30,13 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const W: i32 = 820;
 const H: i32 = 540;
-const RED: u32 = 0xffe0_2a55;
-const GOLD: u32 = 0xffff_a63a;
-const WHITE: u32 = 0xffffff;
-const SOFT: u32 = 0xd9cfe2;
+/// Aksen tema Magma di mode gelap, dan teks pekat di atasnya.
+const LAVA: u32 = 0xf7865e;
+const INK: u32 = 0x1c0d08;
+const WHITE: u32 = 0xf7f6f4;
+const SOFT: u32 = 0xe2e0e4;
+/// Panel kaca di kiri; gunungnya tetap terlihat di kanan.
+const PANEL: (i32, i32, i32, i32) = (28, 28, 440, 484);
 const LEVELS: usize = 9;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -66,10 +69,19 @@ struct Setup {
     old: Option<(String, std::cmp::Ordering)>,
     rx: Receiver<Note>,
     tx: std::sync::mpsc::Sender<Note>,
-    sky: Vec<Option<Surface>>,
+    sky: Vec<Option<(Surface, Option<Frost>)>>,
     hits: Vec<(RECT, Hit)>,
     hover: Option<Hit>,
     glow: f32,
+    mouse: (i32, i32),
+    /// Klik terakhir, untuk riaknya.
+    ripple: Option<(i32, i32, Instant, Hit)>,
+    /// Sakelar dan lempeng bahasa yang sedang bergerak ke tempatnya.
+    tog: [f32; 2],
+    slab: Option<(f32, f32)>,
+    slab_to: (i32, i32),
+    calm: bool,
+    dirty: bool,
     big: Font,
     head: Font,
     bold: Font,
@@ -82,9 +94,14 @@ thread_local!(static S: RefCell<Option<Setup>> = const { RefCell::new(None) });
 fn ease(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
-fn bounce(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0) - 1.0;
-    1.0 + 2.7 * t * t * t + 1.7 * t * t
+/// Lama riak kaca, dalam detik.
+const RIPPLE: f32 = 0.45;
+
+/// Animasi dimatikan di pengaturan Windows.
+fn calm() -> bool {
+    let mut on = windows::core::BOOL(1);
+    let r = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
+    r.is_ok() && !on.as_bool()
 }
 fn mix(a: u32, b: u32, t: f32) -> u32 {
     let f = |s: u32| ((a >> s & 255) as f32 + ((b >> s & 255) as f32 - (a >> s & 255) as f32) * t) as u32;
@@ -136,7 +153,10 @@ impl Setup {
                 Note::End(r) => self.end = Some(r),
                 Note::Sky(i, px) => {
                     let dc = unsafe { GetDC(Some(self.hwnd)) };
-                    self.sky[i] = Some(Surface::from_pixels(dc, &px, self.s(W), self.s(H)));
+                    let sf = Surface::from_pixels(dc, &px, self.s(W), self.s(H));
+                    let f = Frost::grab(sf.dc, 0, 0, sf.w, sf.h, 6, self.s(4).max(3) as usize, Some(Tune(1.9, 0.42, 6.0)));
+                    self.sky[i] = Some((sf, f));
+                    self.dirty = true;
                     unsafe { ReleaseDC(Some(self.hwnd), dc) };
                 }
             }
@@ -159,8 +179,34 @@ impl Setup {
                 self.since = Instant::now();
             }
         }
-        self.glow = if self.hover.is_some() { (self.glow + 0.14).min(1.0) } else { 0.0 };
-        let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+        let glow = if self.hover.is_some() { if self.calm { 1.0 } else { (self.glow + 0.14).min(1.0) } } else { 0.0 };
+        self.ripple = self.ripple.filter(|r| r.2.elapsed().as_secs_f32() < RIPPLE);
+        let mut moving = glow != self.glow || self.ripple.is_some() || self.page == Page::Working;
+        self.glow = glow;
+        for i in 0..2 {
+            let to = self.opts[i] as u8 as f32;
+            if self.tog[i] != to {
+                self.tog[i] += (to - self.tog[i]) * 0.24;
+                if self.calm || (to - self.tog[i]).abs() < 0.03 {
+                    self.tog[i] = to;
+                }
+                moving = true;
+            }
+        }
+        if let Some((x, w)) = &mut self.slab {
+            let to = (self.slab_to.0 as f32, self.slab_to.1 as f32);
+            if (*x, *w) != to {
+                (*x, *w) = (*x + (to.0 - *x) * 0.26, *w + (to.1 - *w) * 0.26);
+                if self.calm || (to.0 - *x).abs() + (to.1 - *w).abs() < 0.8 {
+                    (*x, *w) = to;
+                }
+                moving = true;
+            }
+        }
+        // Yang diam tidak digambar ulang.
+        if moving || std::mem::take(&mut self.dirty) || self.born.elapsed().as_secs_f32() < 1.0 || self.since.elapsed().as_secs_f32() < 0.6 {
+            let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+        }
     }
 
     fn click(&mut self, h: Hit) {
@@ -182,35 +228,49 @@ impl Setup {
         }
     }
 
-    fn pill(&mut self, c: &Canvas, r: RECT, text: &str, hit: Hit, main: bool) {
-        let g = if self.hover == Some(hit) { self.glow } else { 0.0 };
-        let half = (r.bottom - r.top) / 2;
-        if main {
-            c.round2(&grow(&r, self.s(6)), half + self.s(6), ((0x26 as f32 + g * 60.0) as u32) << 24 | RED & WHITE, ((0x26 as f32 + g * 60.0) as u32) << 24 | GOLD & WHITE);
-            c.round2(&grow(&r, (g * self.s(2) as f32) as i32), half + self.s(2), RED, GOLD);
-        } else {
-            c.round(&r, half, 0x70ff_ffff);
-            c.round(&grow(&r, -self.s(1)), half - self.s(1), 0xff00_0000 | mix(0x2a1d38, 0x5a4470, g));
+    /// Cahaya di dekat kursor dan riak dari tempat yang diklik.
+    fn lit(&self, c: &Canvas, r: &RECT, rad: i32, h: Hit) {
+        let s = |v: i32| self.s(v);
+        if self.hover == Some(h) && self.glow > 0.0 {
+            let (x, y) = if self.calm { ((r.left + r.right) / 2, r.top) } else { self.mouse };
+            c.spot(r, rad, x, y, s(110), ((self.glow * 60.0) as u32) << 24 | 0xffffff);
+            c.rim_spot(r, rad, s(1).max(1), x, y, s(130), ((self.glow * 220.0) as u32) << 24 | 0xffffff);
         }
-        c.text(text, &r, &self.bold, WHITE, CENTER);
+        if let Some((x, y, at, _)) = self.ripple.filter(|p| p.3 == h) {
+            let p = at.elapsed().as_secs_f32() / RIPPLE;
+            let d = ((r.right - r.left) as f32 * (0.15 + 0.95 * ease(p))) as i32;
+            c.spot(r, rad, x, y, d.max(1), (((1.0 - p).max(0.0) * 90.0) as u32) << 24 | 0xffffff);
+        }
+    }
+
+    fn pill(&mut self, c: &Canvas, r: RECT, text: &str, hit: Hit, main: bool) {
+        let rad = (r.bottom - r.top) / 2;
+        let lift = self.s(1);
+        c.glass(&r, rad, &if main {
+            Glass { top: 0xff00_0000 | mix(LAVA, 0xffffff, 0.16), bottom: 0xff00_0000 | LAVA, rim: 0x90ff_ffff, rim2: 0x18ff_ffff, shade: 0x1200_0000, lift }
+        } else {
+            Glass { top: 0x30ff_ffff, bottom: 0x18ff_ffff, rim: 0x78ff_ffff, rim2: 0x1cff_ffff, shade: 0x0a00_0000, lift }
+        });
+        self.lit(c, &r, rad, hit);
+        c.text(text, &r, &self.bold, if main { INK } else { WHITE }, CENTER);
         self.hits.push((r, hit));
     }
 
-    /// Pilihan centang dalam pil gelap, terpusat di `cx`.
-    fn check(&mut self, c: &Canvas, x: i32, y: i32, w: i32, text: &str, i: usize) {
+    /// Satu baris pilihan dengan sakelar kaca di kanannya.
+    fn check(&mut self, c: &Canvas, r: RECT, text: &str, i: usize) {
         let s = |v: i32| v * self.dpi / 96;
-        let r = rect(x, y, w, s(40));
-        let g = if self.hover == Some(Hit::Opt(i)) { self.glow } else { 0.0 };
-        c.round(&r, s(20), 0xb0 << 24 | mix(0x160e20, 0x4a3560, g));
-        let b = rect(x + s(10), y + s(10), s(20), s(20));
-        if self.opts[i] {
-            c.round2(&b, s(7), RED, GOLD);
-            c.text("\u{E73E}", &b, &self.icon, WHITE, CENTER);
-        } else {
-            c.round(&b, s(7), 0x55ff_ffff);
-            c.round(&grow(&b, -s(2)), s(5), 0xff1c_1326);
+        self.lit(c, &r, s(14), Hit::Opt(i));
+        let v = self.tog[i];
+        let b = rect(r.right - s(56), (r.top + r.bottom - s(26)) / 2, s(46), s(26));
+        c.round_down(&b, s(13), 0x4c00_0000, 0x2e00_0000);
+        c.ring(&b, s(13), 1, 0x30ff_ffff);
+        if v > 0.0 {
+            c.round(&b, s(13), ((v * 255.0) as u32) << 24 | LAVA);
         }
-        c.text(text, &RECT { left: b.right + s(10), right: r.right - s(8), ..r }, &self.ui, WHITE, LEFT);
+        let stretch = (s(12) as f32 * 4.0 * v * (1.0 - v)) as i32;
+        let x = b.left + s(3) + (s(20) as f32 * v) as i32 - (stretch as f32 * v) as i32;
+        c.round(&rect(x, b.top + s(3), s(20) + stretch, s(20)), s(10), 0xffff_ffff);
+        c.para(text, &RECT { left: r.left + s(12), top: r.top + (r.bottom - r.top - c.para_height(text, r.right - r.left - s(88), &self.ui)) / 2, right: b.left - s(20), bottom: r.bottom }, &self.ui, WHITE);
         self.hits.push((r, Hit::Opt(i)));
     }
 
@@ -218,12 +278,12 @@ impl Setup {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
         let (w, h) = (s(W), s(H));
-        let buf = Surface::new(dc, w, h);
+        let buf = Surface::frame(dc, w, h);
         let c = Canvas::new(buf.dc);
         let all = rect(0, 0, w, h);
-        c.fill(&all, 0x120a1c);
+        c.fill(&all, 0x14161b);
         self.hits.clear();
-        let t = self.born.elapsed().as_secs_f32();
+        let t = if self.calm { 9.0 } else { self.born.elapsed().as_secs_f32() };
 
         // latar: gunung dengan tinggi lava sesuai kemajuan
         let heat = match (self.mode, &self.page) {
@@ -236,55 +296,31 @@ impl Setup {
         };
         let want = (heat * (LEVELS - 1) as f32).round() as usize;
         let near = (0..LEVELS).filter(|i| self.sky[*i].is_some()).min_by_key(|i| i.abs_diff(want));
-        if let Some(sf) = near.and_then(|i| self.sky[i].as_ref()) {
+        let sky = near.and_then(|i| self.sky[i].as_ref());
+        if let Some((sf, _)) = sky {
             sf.copy_to(buf.dc, 0, 0);
         }
-        c.shade(&all, ((230.0 - 120.0 * ease(t / 0.9)) as u32) << 24 | 0x0c0714);
-
-        // percikan bara; makin panas makin banyak
-        let sparks = 14 + (heat * 46.0) as u32;
-        for n in 0..sparks {
-            let r = |k: u32| ((n * 7919 + k * 104_729) % 1000) as f32 / 1000.0;
-            let life = (t * (0.08 + r(1) * 0.14) + r(2)).fract();
-            let x = w as f32 * r(3) + (t * (0.6 + r(4)) + r(5) * 6.3).sin() * s(22) as f32;
-            let d = s(2) + (r(6) * s(4) as f32) as i32;
-            let a = ((life * 3.14).sin() * 200.0) as u32;
-            c.round(&rect(x as i32, (h as f32 * (1.05 - life * 1.1)) as i32, d, d), d / 2, a << 24 | mix(RED, GOLD, r(7)));
+        let dusk = (1.0 - ease(t / 0.7)) * 200.0;
+        if dusk > 1.0 {
+            c.shade(&all, (dusk as u32) << 24 | 0x14161b);
         }
 
-        // logo dengan cincin kemajuan
-        let (cx, cy) = (w / 2, s(168));
-        let grow_in = bounce((t - 0.1) / 0.7);
-        if t > 0.1 {
-            let pulse = 1.0 + (t * 2.2).sin() * 0.03;
-            for q in 1..=5 {
-                let r = (s(30 + q * 18) as f32 * grow_in * pulse) as i32;
-                let col = if self.mode == Mode::Remove && self.page == Page::Done { 0x8a7a9a } else { RED & WHITE };
-                c.round(&rect(cx - r, cy - r, r * 2, r * 2), r, 0x14 << 24 | col);
-            }
-            let d = (s(108) as f32 * grow_in).max(2.0) as i32;
-            c.logo(cx - d / 2, cy - d / 2, d);
+        // panel kaca, naik sedikit saat jendela dibuka
+        let dy = (s(20) as f32 * (1.0 - ease(t / 0.5))) as i32;
+        let p = rect(s(PANEL.0), s(PANEL.1) + dy, s(PANEL.2), s(PANEL.3));
+        match sky.and_then(|x| x.1.as_ref()) {
+            Some(f) => c.frost(&p, s(26), f, 0, 0),
+            None => c.round(&p, s(26), 0xc010_1114),
         }
-        if self.page == Page::Working || self.page == Page::Done {
-            let r = s(94);
-            let ring = rect(cx - r, cy - r, r * 2, r * 2);
-            c.arc(&ring, s(6), 0x40ff_ffff, 0.0, 360.0);
-            let part = if self.page == Page::Done { 1.0 } else { self.shown };
-            if part > 0.0 {
-                c.arc(&ring, s(6), GOLD, -90.0, 360.0 * part);
-            }
-            if self.page == Page::Done {
-                // gelombang cahaya saat selesai
-                let p = self.since.elapsed().as_secs_f32() / 1.1;
-                if p < 1.0 {
-                    let r = r + (s(260) as f32 * ease(p)) as i32;
-                    c.arc(&rect(cx - r, cy - r, r * 2, r * 2), s(4), (((1.0 - p) * 180.0) as u32) << 24 | GOLD & WHITE, 0.0, 360.0);
-                }
-            }
-        }
+        c.round(&p, s(26), 0x5812_1316);
+        c.glass(&p, s(26), &Glass { top: 0x1bff_ffff, bottom: 0x0dff_ffff, rim: 0x4aff_ffff, rim2: 0x12ff_ffff, shade: 0x0900_0000, lift: s(6) });
+        let (x, pw) = (p.left + s(32), p.right - p.left - s(64));
+        c.logo(x - s(4), p.top + s(28), s(60));
+        c.text(env!("CARGO_PKG_VERSION"), &rect(x, p.top + s(28), pw, s(24)), &self.ui, SOFT, RIGHT);
 
         // tulisan
         let gone = self.mode == Mode::Remove;
+        let percent = || format!("{:.0}%", self.shown * 100.0);
         let (title, sub): (&str, String) = match (&self.page, self.mode) {
             (Page::Ready, Mode::Remove) => (tr("Copot Lavaro"), tr("Aplikasi dan pintasannya akan dihapus dari komputer ini").into()),
             (Page::Ready, _) => match &self.old {
@@ -299,10 +335,10 @@ impl Setup {
                     }
                 }
             },
-            (Page::Working, Mode::Remove) => (tr("Memadamkan api…"), format!("{:.0}%", self.shown * 100.0)),
-            (Page::Working, Mode::Update) => (tr("Memperbarui Lavaro…"), format!("{:.0}%", self.shown * 100.0)),
-            (Page::Working, _) if self.old.is_some() => (tr("Memperbarui Lavaro…"), format!("{:.0}%", self.shown * 100.0)),
-            (Page::Working, _) => (tr("Menyalakan api…"), format!("{:.0}%", self.shown * 100.0)),
+            (Page::Working, Mode::Remove) => (tr("Memadamkan api…"), percent()),
+            (Page::Working, Mode::Update) => (tr("Memperbarui Lavaro…"), percent()),
+            (Page::Working, _) if self.old.is_some() => (tr("Memperbarui Lavaro…"), percent()),
+            (Page::Working, _) => (tr("Menyalakan api…"), percent()),
             (Page::Done, Mode::Remove) => (
                 tr("Lavaro sudah dicopot"),
                 if self.opts[0] { tr("Terima kasih sudah memakai Lavaro") } else { tr("Data kamu tetap disimpan di komputer ini") }.into(),
@@ -313,79 +349,91 @@ impl Setup {
             ),
             (Page::Failed(e), _) => (if gone { tr("Pencopotan gagal") } else { tr("Pemasangan gagal") }, tr(e).into()),
         };
-        let p = ease((t - 0.35) / 0.6);
-        let dy = (s(22) as f32 * (1.0 - p)) as i32;
-        if p > 0.0 {
-            c.text(title, &rect(0, s(282) + dy, w, s(48)), &self.big, mix(0x1a1020, WHITE, p), CENTER);
-            let f = if self.page == Page::Working { &self.head } else { &self.ui };
-            c.text(&sub, &rect(s(20), s(330) + dy, w - s(40), s(28)), f, mix(0x1a1020, SOFT, p), CENTER);
+        c.text(title, &rect(x, p.top + s(108), pw, s(42)), &self.big, WHITE, LEFT);
+        let y = p.top + s(152);
+        if self.page == Page::Working {
+            // tabung kaca yang terisi lava
+            c.text(&sub, &rect(x, y + s(30), pw, s(60)), &self.head, WHITE, LEFT);
+            let b = rect(x, y + s(104), pw, s(18));
+            c.round_down(&b, s(9), 0x5800_0000, 0x3400_0000);
+            c.ring(&b, s(9), 1, 0x38ff_ffff);
+            let fill = ((pw - s(6)) as f32 * self.shown) as i32;
+            if fill >= s(12) {
+                let f = rect(b.left + s(3), b.top + s(3), fill, s(12));
+                c.round_down(&f, s(6), 0xff00_0000 | mix(LAVA, 0xffffff, 0.35), 0xff00_0000 | LAVA);
+                c.spot(&f, s(6), f.right - s(4), f.top + s(4), s(46), 0xa0ff_ffff);
+            }
+        } else {
+            c.para(&sub, &rect(x, y, pw, s(60)), &self.ui, SOFT);
         }
 
         // pilihan dan tombol
-        if p > 0.4 {
-            match (&self.page, self.mode) {
-                (Page::Ready, Mode::Remove) => {
-                    let text = tr("Hapus juga bookmark, riwayat, dan pengaturan");
-                    let ow = c.text_width(text, &self.ui) + s(60);
-                    self.check(&c, cx - ow / 2, s(374), ow, text, 0);
-                    self.pill(&c, rect(cx - s(206), s(440), s(200), s(48)), tr("Copot"), Hit::Go, true);
-                    self.pill(&c, rect(cx + s(6), s(440), s(200), s(48)), tr("Tidak jadi"), Hit::Cancel, false);
-                }
-                (Page::Ready, _) if self.old.is_some() => {
-                    // Sudah terpasang: perbarui bila lebih lama, selain itu cukup dibuka.
-                    let less = matches!(self.old, Some((_, Less)));
-                    let newer = matches!(self.old, Some((_, Greater)));
-                    let (go, open) = (rect(cx - s(206), s(420), s(200), s(48)), rect(cx + s(6), s(420), s(200), s(48)));
-                    if newer {
-                        self.pill(&c, rect(cx - s(110), s(420), s(220), s(48)), tr("Buka Lavaro"), Hit::Open, true);
-                    } else if less {
-                        self.pill(&c, go, tr("Perbarui"), Hit::Go, true);
-                        self.pill(&c, open, tr("Buka Lavaro"), Hit::Open, false);
-                    } else {
-                        self.pill(&c, go, tr("Buka Lavaro"), Hit::Open, true);
-                        self.pill(&c, open, tr("Pasang ulang"), Hit::Go, false);
-                    }
-                }
-                (Page::Ready, _) => {
-                    let (a, b) = (tr("Pintasan di desktop"), tr("Pintasan di menu Start"));
-                    let (aw, bw) = (c.text_width(a, &self.ui) + s(60), c.text_width(b, &self.ui) + s(60));
-                    let x = cx - (aw + bw + s(12)) / 2;
-                    self.check(&c, x, s(374), aw, a, 0);
-                    self.check(&c, x + aw + s(12), s(374), bw, b, 1);
-                    self.pill(&c, rect(cx - s(110), s(440), s(220), s(48)), tr("Pasang sekarang"), Hit::Go, true);
-                }
-                (Page::Done, Mode::Remove) => self.pill(&c, rect(cx - s(100), s(420), s(200), s(48)), tr("Tutup"), Hit::Go, true),
-                (Page::Done, _) => self.pill(&c, rect(cx - s(110), s(420), s(220), s(48)), tr("Buka Lavaro"), Hit::Go, true),
-                (Page::Failed(_), _) => self.pill(&c, rect(cx - s(100), s(420), s(200), s(48)), tr("Coba lagi"), Hit::Go, true),
-                _ => {}
+        let half = (pw - s(12)) / 2;
+        let by = p.bottom - s(if self.page == Page::Ready { 132 } else { 78 });
+        let (one, a, b) = (rect(x, by, pw, s(46)), rect(x, by, half, s(46)), rect(x + half + s(12), by, half, s(46)));
+        let row = |i: i32| rect(x - s(12), y + s(58) + i * s(50), pw + s(24), s(48));
+        match (&self.page, self.mode) {
+            (Page::Ready, Mode::Remove) => {
+                self.check(&c, row(0), tr("Hapus juga bookmark, riwayat, dan pengaturan"), 0);
+                self.pill(&c, a, tr("Copot"), Hit::Go, true);
+                self.pill(&c, b, tr("Tidak jadi"), Hit::Cancel, false);
             }
+            // Sudah terpasang: perbarui bila lebih lama, selain itu cukup dibuka.
+            (Page::Ready, _) if self.old.is_some() => match self.old {
+                Some((_, Greater)) => self.pill(&c, one, tr("Buka Lavaro"), Hit::Open, true),
+                Some((_, Less)) => {
+                    self.pill(&c, a, tr("Perbarui"), Hit::Go, true);
+                    self.pill(&c, b, tr("Buka Lavaro"), Hit::Open, false);
+                }
+                _ => {
+                    self.pill(&c, a, tr("Buka Lavaro"), Hit::Open, true);
+                    self.pill(&c, b, tr("Pasang ulang"), Hit::Go, false);
+                }
+            },
+            (Page::Ready, _) => {
+                self.check(&c, row(0), tr("Pintasan di desktop"), 0);
+                c.shade(&rect(x, row(1).top - s(1), pw, 1), 0x20ff_ffff);
+                self.check(&c, row(1), tr("Pintasan di menu Start"), 1);
+                self.pill(&c, one, tr("Pasang sekarang"), Hit::Go, true);
+            }
+            (Page::Done, Mode::Remove) => self.pill(&c, one, tr("Tutup"), Hit::Go, true),
+            (Page::Done, _) => self.pill(&c, one, tr("Buka Lavaro"), Hit::Go, true),
+            (Page::Failed(_), _) => self.pill(&c, one, tr("Coba lagi"), Hit::Go, true),
+            _ => {}
         }
 
-        // pilihan bahasa di kiri atas, tombol tutup di kanan atas
+        // pilihan bahasa: satu jalur kaca dengan lempeng yang meluncur
         if self.page == Page::Ready {
-            let mut x = s(20);
-            for (i, (name, _)) in lang::LANGS.iter().enumerate() {
-                let lw = c.text_width(name, &self.ui) + s(24);
-                let r = rect(x, s(18), lw, s(30));
-                if self.lang == i {
-                    c.round2(&r, s(15), RED, GOLD);
-                } else {
-                    let g = if self.hover == Some(Hit::Lang(i)) { self.glow } else { 0.0 };
-                    c.round(&r, s(15), ((90.0 + g * 90.0) as u32) << 24 | 0x1c1326);
-                }
-                c.text(name, &r, &self.ui, WHITE, CENTER);
-                self.hits.push((r, Hit::Lang(i)));
-                x += lw + s(6);
+            let r = rect(x, p.bottom - s(62), pw, s(34));
+            c.round_down(&r, s(17), 0x4c00_0000, 0x2e00_0000);
+            c.ring(&r, s(17), 1, 0x22ff_ffff);
+            let widths: Vec<i32> = lang::LANGS.iter().map(|(n, _)| c.text_width(n, &self.ui)).collect();
+            let pad = (pw - s(6) - widths.iter().sum::<i32>()) / widths.len() as i32;
+            let mut lx = r.left + s(3);
+            let spots: Vec<RECT> = widths.iter().map(|lw| {
+                let b = rect(lx, r.top + s(3), lw + pad, s(28));
+                lx = b.right;
+                b
+            }).collect();
+            let on = &spots[self.lang.min(spots.len() - 1)];
+            self.slab_to = (on.left, on.right - on.left);
+            let (sx, sw) = *self.slab.get_or_insert((on.left as f32, (on.right - on.left) as f32));
+            c.glass(&rect(sx as i32, r.top + s(3), sw as i32, s(28)), s(14), &Glass { top: 0x38ff_ffff, bottom: 0x20ff_ffff, rim: 0x78ff_ffff, rim2: 0x1cff_ffff, shade: 0x0a00_0000, lift: s(1) });
+            for (i, b) in spots.into_iter().enumerate() {
+                self.lit(&c, &b, s(14), Hit::Lang(i));
+                c.text(lang::LANGS[i].0, &b, &self.ui, if self.lang == i { WHITE } else { SOFT }, CENTER);
+                self.hits.push((b, Hit::Lang(i)));
             }
         }
         if self.page != Page::Working {
             let r = rect(w - s(50), s(16), s(34), s(34));
             let g = if self.hover == Some(Hit::Close) { self.glow } else { 0.0 };
-            c.round(&r, s(17), ((90.0 + g * 140.0) as u32) << 24 | mix(0x1c1326, 0xe0263c, g));
+            c.round(&r, s(17), 0x9012_1316);
+            c.round(&r, s(17), ((g * 255.0) as u32) << 24 | 0xd6303c);
+            c.ring(&r, s(17), 1, 0x40ff_ffff);
             c.text("\u{E8BB}", &r, &self.icon, WHITE, CENTER);
             self.hits.push((r, Hit::Close));
         }
-        c.text(concat!("Lavaro ", env!("CARGO_PKG_VERSION")), &rect(0, h - s(34), w, s(24)), &self.ui, 0x9a8fa8, CENTER);
         drop(c);
         buf.copy_to(dc, 0, 0);
     }
@@ -421,15 +469,22 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 let h = s.at(x, y);
                 if h != s.hover {
                     (s.hover, s.glow) = (h, 0.0);
+                    s.dirty = true;
                 }
+                s.dirty |= h.is_some();
+                s.mouse = (x, y);
                 let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
                 let _ = TrackMouseEvent(&mut t);
             }),
-            WM_MOUSELEAVE => with(|s| s.hover = None),
+            WM_MOUSELEAVE => with(|s| (s.hover, s.dirty) = (None, true)),
             WM_LBUTTONDOWN => {
                 // Area kosong menggeser jendela.
                 let mut empty = false;
-                with(|s| empty = s.at(x, y).is_none());
+                with(|s| {
+                    let h = s.at(x, y);
+                    empty = h.is_none();
+                    s.ripple = h.filter(|_| !s.calm).map(|h| (x, y, Instant::now(), h));
+                });
                 if empty {
                     let _ = ReleaseCapture();
                     SendMessageW(hwnd, WM_NCLBUTTONDOWN, Some(WPARAM(HTCAPTION as usize)), Some(LPARAM(0)));
@@ -439,6 +494,7 @@ extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 if let Some(h) = s.at(x, y) {
                     s.click(h);
                 }
+                s.dirty = true;
             }),
             WM_KEYDOWN => with(|s| match VIRTUAL_KEY(wp.0 as u16) {
                 VK_RETURN if s.mode != Mode::Remove || s.page == Page::Done => {
@@ -553,7 +609,8 @@ fn main() {
             opts: [shortcuts; 2],
             born: Instant::now(), since: Instant::now(), goal: 0.0, shown: 0.0, end: None, exe, old, rx, tx,
             sky: (0..LEVELS).map(|_| None).collect(), hits: vec![], hover: None, glow: 0.0,
-            big: f(32, 300, false), head: f(18, 400, false), bold: f(14, 400, false), ui: f(13, 400, false), icon: f(11, 400, true),
+            mouse: (-999, -999), ripple: None, tog: [shortcuts as u8 as f32; 2], slab: None, slab_to: (0, 0), calm: calm(), dirty: true,
+            big: f(29, 600, false), head: f(46, 600, false), bold: f(14, 600, false), ui: f(13, 400, false), icon: f(11, 400, true),
         }));
         if mode == Mode::Update {
             with(|s| s.start());

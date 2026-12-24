@@ -21,12 +21,12 @@ Akun|Account|Cuenta|账户|الحساب
 Profil kamu di Lavaro|Your Lavaro profile|Tu perfil de Lavaro|你的 Lavaro 个人资料|ملفك الشخصي في Lavaro
 Tentang|About|Acerca de|关于|حول
 Versi dan mesin|Version and engine|Versión y motor|版本与引擎|الإصدار والمحرك
-Api|Fire|Fuego|火焰|نار
-Ungu|Violet|Violeta|紫罗兰|بنفسجي
-Laut|Ocean|Océano|海洋|محيط
-Hutan|Forest|Bosque|森林|غابة
-Emas|Gold|Oro|金色|ذهبي
-Mawar|Rose|Rosa|玫瑰|وردي
+Magma|Magma|Magma|岩浆|صهارة
+Ametis|Amethyst|Amatista|紫水晶|جمشت
+Laguna|Lagoon|Laguna|潟湖|بحيرة
+Lumut|Moss|Musgo|苔藓|طحلب
+Ambar|Amber|Ámbar|琥珀|كهرمان
+Kuarsa|Quartz|Cuarzo|石英|كوارتز
 Kawah|Crater|Cráter|火山口|فوهة بركان
 Bara|Ember|Brasa|余烬|جمر
 Aurora|Aurora|Aurora|极光|شفق
@@ -214,11 +214,11 @@ Login Google butuh berkas google.json dari Google Cloud di samping Lavaro.exe. L
 Login gagal. Coba lagi.|Sign-in failed. Try again.|No se pudo iniciar sesión. Inténtalo de nuevo.|登录失败，请重试。|فشل تسجيل الدخول. حاول مرة أخرى.
 Privasi akun|Account privacy|Privacidad de la cuenta|账户隐私|خصوصية الحساب
 Tema|Theme|Tema|主题|السمة
-Es|Ice|Hielo|冰蓝|جليد
-Neon|Neon|Neón|霓虹|نيون
+Safir|Sapphire|Zafiro|蓝宝石|ياقوت أزرق
+Koral|Coral|Coral|珊瑚|مرجان
 Senja|Sunset|Atardecer|日落|غروب
-Matcha|Matcha|Matcha|抹茶|ماتشا
-Kopi|Coffee|Café|咖啡|قهوة
+Zaitun|Olive|Oliva|橄榄|زيتون
+Tembaga|Copper|Cobre|铜|نحاس
 Grafit|Graphite|Grafito|石墨|غرافيت
 DNS|DNS|DNS|DNS|DNS
 Server alamat yang dipakai Lavaro|The address server Lavaro uses|El servidor de direcciones de Lavaro|Lavaro 使用的域名服务器|خادم العناوين الذي يستخدمه Lavaro

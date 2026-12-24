@@ -290,13 +290,15 @@ impl App {
         let k = self.col();
         let s = |v: i32| self.s(v);
         let g = self.glow(Hit::Downloads);
-        c.round(&r, s(16), op(lerp(k.hover, self.ac(), g * 0.6)));
-        c.round(&inset(&r, 1), s(15), op(lerp(k.field, k.hover, g)));
+        if g > 0.0 {
+            self.slab(c, &r, s(16), g);
+        }
+        self.lit(c, &r, s(16), Hit::Downloads);
         let run: Vec<&Dl> = self.dls.iter().filter(|d| d.state == State::Run).collect();
         let (got, total) = run.iter().fold((0i64, 0i64), |a, d| (a.0 + d.got, a.1 + d.total.max(d.got)));
         let part = if run.is_empty() { 1.0 } else { got as f32 / total.max(1) as f32 };
         let d = rect(r.left + s(7), r.top + s(6), s(20), s(20));
-        c.arc(&d, s(2), op(k.hover), 0.0, 360.0);
+        c.arc(&d, s(2), if self.dark { 0x30ff_ffff } else { 0x261b_2430 }, 0.0, 360.0);
         c.arc(&d, s(2), op(self.ac()), -90.0, (360.0 * part).max(6.0));
         c.text("\u{E896}", &d, &self.fonts.tiny, self.ac(), CENTER);
         let text = if run.is_empty() {
@@ -315,35 +317,36 @@ impl App {
         let dpi = self.dpi;
         let s = move |v: i32| v * dpi / 96;
         let area = self.content;
-        let (ga, gb) = self.grad();
-        c.fill(&area, k.page);
         let w = s(860).min(area.right - s(40));
         let x = (area.right - w) / 2;
         let rh = s(98);
         let n = self.dls.len();
         self.scroll_max = (s(150) + n as i32 * rh - (area.bottom - area.top)).max(0);
-        let y0 = area.top + s(20) - self.scroll;
+        let y0 = area.top + s(20) - self.scroll + self.rise();
         let run = self.dls.iter().filter(|d| d.state == State::Run).count();
         let sub = if run > 0 {
             trf("{} berjalan  ·  {}/dtk", &[&run, &size(self.dls.iter().map(|d| d.speed).sum())])
         } else {
             trf("{} berkas", &[&n])
         };
-        self.hero(&c, rect(x, y0, w, s(104)), tr("Unduhan"), &sub, "\u{E896}");
+        self.hero(&c, rect(x, y0, w, s(104)), tr("Unduhan"), &sub);
         let y1 = y0 + s(120);
         if n == 0 {
             self.empty(&c, rect(x, y1, w, s(160)), "\u{E896}", tr("Belum ada unduhan"));
         }
+        if n > 0 {
+            self.sheet(&c, &rect(x, y1, w, n as i32 * rh));
+        }
         for at in 0..n {
             let i = n - 1 - at; // terbaru di atas
-            let r = rect(x, y1 + at as i32 * rh, w, rh - s(10));
+            let r = rect(x, y1 + at as i32 * rh, w, rh);
             if r.top > area.bottom {
                 break;
             }
-            if r.bottom < area.top {
+            if r.bottom < 0 {
                 continue;
             }
-            self.card(&c, &r, 0.0);
+            self.hairline(&c, x + s(84), r.right - s(18), r.top);
             let d = &self.dls[i];
             let (state, part, name, host, info, why) = (d.state, d.part(), d.name(), d.host.clone(), d.info(), d.why);
             let resumable = d.op.as_ref().is_some_and(engine::dl_can_resume);
@@ -373,7 +376,7 @@ impl App {
             }
             // lingkaran persentase
             let ring = rect(r.left + s(16), r.top + s(18), s(52), s(52));
-            c.arc(&ring, s(5), op(k.hover), 0.0, 360.0);
+            c.arc(&ring, s(5), if self.dark { 0x24ff_ffff } else { 0x201b_2430 }, 0.0, 360.0);
             let color = if state == State::Stopped { 0xe0263c } else { self.ac() };
             if part > 0.0 {
                 c.arc(&ring, s(5), op(color), -90.0, (360.0 * part).max(4.0));
@@ -389,10 +392,10 @@ impl App {
             c.text(&info, &RECT { left: l, top: r.top + s(53), right: r.right - s(90), bottom: r.top + s(72) }, &self.fonts.small, k.text, LEFT);
             if matches!(state, State::Run | State::Paused) {
                 let bar = rect(l, r.bottom - s(13), r.right - s(18) - l, s(5));
-                c.round(&bar, s(2), op(k.hover));
+                self.well(&c, &bar, s(2));
                 let fill = ((bar.right - bar.left) as f32 * part) as i32;
                 if fill > 0 {
-                    c.round2(&RECT { right: bar.left + fill.max(s(5)), ..bar }, s(2), ga, gb);
+                    c.round(&RECT { right: bar.left + fill.max(s(5)), ..bar }, s(2), op(self.ac()));
                 }
                 let pct = format!("{:.1}%", part * 100.0);
                 c.text(&pct, &RECT { left: r.right - s(90), top: r.top + s(53), right: r.right - s(18), bottom: r.top + s(72) }, &self.fonts.semi, k.text, RIGHT);

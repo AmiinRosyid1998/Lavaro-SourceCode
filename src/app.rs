@@ -28,6 +28,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[path = "dl.rs"]
 mod dl;
+#[path = "glass.rs"]
+mod glass;
 #[path = "ext.rs"]
 mod ext;
 #[path = "intro.rs"]
@@ -377,42 +379,43 @@ impl Tab {
 }
 
 #[derive(Clone, Copy)]
-struct Colors { bar: u32, field: u32, text: u32, dim: u32, hover: u32, page: u32 }
+struct Colors { bar: u32, field: u32, text: u32, dim: u32, page: u32 }
 
-/// Warna bar, kartu, dan latar untuk satu tema: dasar netral yang dicampur warna khas temanya.
-/// Mode terang sengaja abu-abu lembut, bukan putih, supaya tidak menyilaukan.
+/// Warna pekat untuk satu tema: dasar netral yang sedikit dicampur warna khasnya.
+/// Kacanya sendiri diatur di `glass.rs`; ini untuk yang tidak bisa tembus pandang, dan untuk teks.
 fn colors(theme: usize, dark: bool, black: bool) -> Colors {
     let tint = ui::THEMES[theme.min(ui::THEMES.len() - 1)].3;
     let m = |base: u32, t: f32| ui::lerp(base, tint, t);
     if black {
         // Hitam pekat: piksel layar OLED benar-benar padam.
-        Colors { bar: 0, field: m(0x121115, 0.10), text: 0xf5f3f8, dim: m(0xa9a6af, 0.12), hover: m(0x2a292f, 0.22), page: 0 }
+        Colors { bar: 0, field: m(0x141518, 0.12), text: 0xf5f4f2, dim: 0xb9b8bd, page: 0 }
     } else if dark {
-        Colors { bar: m(0x141318, 0.08), field: m(0x232228, 0.13), text: 0xf5f3f8, dim: m(0xa9a6af, 0.12), hover: m(0x323138, 0.22), page: m(0x0f0e12, 0.045) }
+        Colors { bar: m(0x16171a, 0.16), field: m(0x1b1c20, 0.18), text: 0xf5f4f2, dim: 0xbfbec3, page: m(0x0e0f11, 0.12) }
     } else {
-        Colors { bar: m(0xd3d1d7, 0.10), field: m(0xecebee, 0.05), text: 0x231f2a, dim: m(0x5a5661, 0.12), hover: m(0xc3c1c9, 0.18), page: m(0xdddbe0, 0.07) }
+        Colors { bar: m(0xe2e5e9, 0.05), field: m(0xf7f8f9, 0.02), text: 0x17191d, dim: 0x474b52, page: m(0xe8ebee, 0.05) }
     }
 }
+
 /// Tinggi kartu pemberitahuan di bawah toolbar.
 const NOTICE: i32 = 66;
 
-struct Fonts { ui: Font, semi: Font, title: Font, hello: Font, big: Font, bold: Font, small: Font, icon: Font, clock: Font, head: Font, tiny: Font }
+struct Fonts { ui: Font, semi: Font, title: Font, hello: Font, big: Font, bold: Font, small: Font, icon: Font, sym: Font, head: Font, tiny: Font }
 
 impl Fonts {
     fn new(d: i32) -> Self {
         let s = |v: i32| v * d / 96;
         Self {
             ui: Font::new(s(13), 400, false),
-            semi: Font::new(s(13), 400, false),
-            title: Font::new(s(18), 400, false),
-            hello: Font::new(s(42), 300, false),
-            big: Font::new(s(30), 400, true),
-            bold: Font::new(s(14), 400, false),
+            semi: Font::new(s(13), 600, false),
+            title: Font::new(s(17), 600, false),
+            hello: Font::new(s(34), 600, false),
+            big: Font::new(s(28), 400, true),
+            bold: Font::new(s(14), 600, false),
             small: Font::new(s(12), 400, false),
             icon: Font::new(s(14), 400, true),
-            clock: Font::new(s(96), 300, false),
+            sym: Font::new(s(18), 400, true),
             tiny: Font::new(s(10), 400, true),
-            head: Font::new(s(26), 350, false),
+            head: Font::new(s(30), 600, false),
         }
     }
 }
@@ -452,6 +455,7 @@ pub struct App {
     fonts: Fonts,
     pub dark: bool,
     edit_brush: HBRUSH,
+    edit_bg: u32,
     hits: Vec<(RECT, Hit)>,
     hover: Option<Hit>,
     pressed: Option<Hit>,
@@ -474,6 +478,8 @@ pub struct App {
     pop: Option<ui::Pop>,
     pop_closed: Option<(u8, Instant)>,
     anim: HashMap<Hit, f32>,
+    /// Bahan kaca dan geraknya.
+    fx: glass::Fx,
     /// Posisi sakelar 0..1: blokir iklan, bar bookmark, pulihkan tab, Kawah Hidup.
     tog: [f32; 11],
     /// Kursor di atas tab samping yang ringkas, dan apakah barnya sedang dilebarkan.
@@ -491,8 +497,8 @@ pub struct App {
     anim_ms: u32,
     section: usize,
     scroll_max: i32,
-    thumbs: Vec<Surface>,
-    own_thumb: Option<(String, Surface)>,
+    thumbs: Vec<Frost>,
+    own_thumb: Option<(String, Frost)>,
     /// Memori sebelum dipadamkan, MB yang hemat (setelah diukur), waktu mulai.
     doused: Option<(u64, Option<u64>, Instant)>,
     /// Tingkat lava Kawah Hidup, 0 sampai 4.
@@ -662,6 +668,7 @@ impl App {
             fonts: Fonts::new(dpi as i32),
             dark: true,
             edit_brush: HBRUSH::default(),
+            edit_bg: 0,
             hits: vec![],
             hover: None,
             pressed: None,
@@ -684,6 +691,7 @@ impl App {
             pop: None,
             pop_closed: None,
             anim: HashMap::new(),
+            fx: Default::default(),
             tog,
             side_hot: false,
             side_open: false,
@@ -778,6 +786,17 @@ impl App {
     fn black(&self) -> bool {
         self.set.mode == 3
     }
+    /// Warna dasar kotak ketik Windows, disamakan dengan kaca di sekelilingnya.
+    fn edit_tint(&mut self, c: u32) {
+        self.edit_bg = c;
+        unsafe {
+            let brush = CreateSolidBrush(cr(c));
+            let old = std::mem::replace(&mut self.edit_brush, brush);
+            EDIT_COLORS.set((cr(self.col().text), cr(c), brush));
+            let _ = DeleteObject(old.into());
+            let _ = InvalidateRect(Some(self.edit), None, true);
+        }
+    }
     /// Pasang tema gelap/terang sesuai pengaturan atau Windows.
     fn apply_mode(&mut self) {
         self.dark = match self.set.mode {
@@ -786,10 +805,7 @@ impl App {
             _ => crate::system_dark(),
         };
         unsafe {
-            let brush = CreateSolidBrush(cr(self.col().field));
-            let old = std::mem::replace(&mut self.edit_brush, brush);
-            EDIT_COLORS.set((cr(self.col().text), cr(self.col().field), self.edit_brush));
-            let _ = DeleteObject(old.into());
+            self.edit_tint(self.col().field);
             engine::LOOK.set((self.dark, self.col().page));
             crate::inspeksi::colors(self.dark, self.col().bar, self.col().text);
             for v in self.tabs.iter().filter_map(|t| t.view.as_ref()) {
@@ -826,7 +842,7 @@ impl App {
     /// 2 = tombol perbesar, 3 = tombol lain.
     pub fn strip_at(&self, x: i32, y: i32) -> u8 {
         // Di layar penuh jendela tidak digeser atau diubah ukurannya; semua klik milik aplikasi.
-        if self.full() || y >= self.s(if self.set.side_tabs { 48 } else { 40 }) - self.trim() {
+        if self.full() || y >= self.base_h() {
             return 0;
         }
         match self.find(x, y) {
@@ -872,25 +888,20 @@ impl App {
         self.set.bookmark_bar && !self.marks.is_empty() && (!self.set.bar_home || self.tabs[self.active].page == Page::Home)
     }
 
-    /// Dengan tab vertikal, toolbar naik mengisi tempat bar tab.
-    fn lift(&self) -> i32 {
-        if self.set.side_tabs { self.s(40) } else { 0 }
-    }
-    /// Yang dipangkas di atas toolbar pada tampilan ringkas.
-    fn trim(&self) -> i32 {
-        match (self.set.compact, self.set.side_tabs) {
-            (false, _) => 0,
-            (true, false) => self.s(9),
-            (true, true) => self.s(2),
-        }
+    /// Baris teratas: bar tab dan tombol jendela. Bila tabnya di samping, toolbar yang ada di sini.
+    fn tabs_y(&self) -> i32 {
+        self.s(if self.set.compact { 5 } else { 8 })
     }
     /// Tepi atas tombol-tombol toolbar.
     fn tool_y(&self) -> i32 {
-        self.s(47) - self.lift() - self.trim()
+        if self.set.side_tabs { self.tabs_y() } else { self.tabs_y() + self.tab_h() + self.s(if self.set.compact { 6 } else { 9 }) }
     }
-    /// Tinggi bar tab dan toolbar, tanpa bar bookmark.
+    fn tab_h(&self) -> i32 {
+        self.s(if self.set.compact { 28 } else { 32 })
+    }
+    /// Tinggi toolbar dan bar tab, tanpa bar bookmark.
     fn base_h(&self) -> i32 {
-        self.tool_y() + self.s(if self.set.compact { 38 } else { 41 })
+        self.tool_y() + self.s(if self.set.compact { 39 } else { 42 })
     }
     /// Lebar bar tab samping. Di jendela sempit hanya ikonnya.
     fn side_w(&self, w: i32) -> i32 {
@@ -1759,6 +1770,7 @@ impl App {
             Ev::MouseMove(x, y, left) => paint = self.mouse_move(x, y, left),
             Ev::MouseLeave => {
                 self.side_hover(false);
+                self.fx.mouse = (-999, -999);
                 paint = self.hover.take().is_some();
             }
             Ev::Pip(id, on, off) => {
@@ -1989,6 +2001,7 @@ impl App {
             },
             Ev::Anim => self.step(),
             Ev::Theme => {
+                self.refresh_calm();
                 paint = self.set.mode == 0 && crate::system_dark() != self.dark;
                 if paint {
                     self.apply_mode();
@@ -2469,6 +2482,7 @@ impl App {
         let resized = content != self.content && !self.minimized;
         if resized {
             self.content = content;
+            self.settle(None); // jendela berubah ukuran: jangan meluncur dari tempat lama
         }
         let (active, min, intro) = (self.active, self.minimized, self.intro.is_some());
         for (i, t) in self.tabs.iter_mut().enumerate() {
@@ -2560,6 +2574,9 @@ impl App {
             let mut p = POINT { x: o.left, y: o.bottom + self.s(2) };
             let _ = ClientToScreen(self.hwnd, &mut p);
             let h = self.s(40) * self.sugg.len() as i32;
+            if !IsWindowVisible(self.popup).as_bool() {
+                self.fx.sugg_back = self.screen_frost(p.x, p.y, o.right - o.left, self.s(40) * 10);
+            }
             let _ = SetWindowPos(self.popup, Some(HWND_TOP), p.x, p.y, o.right - o.left, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             let _ = InvalidateRect(Some(self.popup), None, false);
         }
@@ -2568,6 +2585,7 @@ impl App {
     fn hide_suggest(&mut self) {
         self.sugg.clear();
         self.sugg_sel = -1;
+        self.fx.sugg_back = None;
         let _ = unsafe { ShowWindow(self.popup, SW_HIDE) };
     }
 
@@ -2622,6 +2640,7 @@ impl App {
         }
         if button == 0 {
             self.pressed = h;
+            self.ripple_at(x, y, h);
         }
     }
 
@@ -2728,9 +2747,13 @@ impl App {
         }
         self.side_hover(x >= 0 && x < self.content.left && y >= self.content.top);
         let h = self.find(x, y);
+        let moved = self.fx.mouse != (x, y);
+        self.fx.mouse = (x, y);
+        // Selama di atas sesuatu, cahaya kacanya mengikuti kursor.
+        let lit = moved && !self.fx.calm && (h.is_some() || self.hover.is_some());
         let changed = h != self.hover;
         self.hover = h;
-        changed
+        changed || lit
     }
 
     // ---- halaman daftar ----
