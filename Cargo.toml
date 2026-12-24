@@ -3,6 +3,7 @@ name = "lavaro"
 version = "1.2.0"
 edition = "2021"
 description = "A light web browser for Windows, written in Rust"
+repository = "https://github.com/AmiinRosyid1998/Lavaro-SourceCode"
 
 [workspace]
 members = ["setup"]
